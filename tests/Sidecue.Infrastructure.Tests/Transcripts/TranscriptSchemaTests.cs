@@ -3,7 +3,6 @@ using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Sidecue.Core.Contracts;
 using Sidecue.Infrastructure.Persistence;
-using Sidecue.Infrastructure.Security;
 using Xunit;
 
 namespace Sidecue.Infrastructure.Tests.Transcripts;
@@ -16,10 +15,10 @@ public sealed class TranscriptSchemaTests
     public void CreatesSchemaInEncryptedWalStore()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        using var database = new TestDatabase();
+        using var database = new EncryptedTestDatabase();
         using (SqliteConnection connection = database.Store.CreateNewTranscriptStore(TestAppVersion, cancellationToken))
         {
-            Assert.Equal("3", Scalar(connection, "SELECT count(*) FROM schema_versions;"));
+            Assert.Equal("4", Scalar(connection, "SELECT count(*) FROM schema_versions;"));
             Assert.Equal("8", Scalar(connection, """
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN (
                     'sessions', 'timeline_epochs', 'audio_streams', 'transcript_events',
@@ -30,8 +29,8 @@ public sealed class TranscriptSchemaTests
 
         using SqliteConnection reopened = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
         Assert.Throws<EncryptedDatabaseException>(() =>
-            SchemaMigrator.Apply(reopened, [TranscriptSchema.Migrations[0]], TestAppVersion, cancellationToken));
-        Assert.Equal("3", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
+            SchemaMigrator.Apply(reopened, TranscriptSchema.Migrations[..3], TestAppVersion, cancellationToken));
+        Assert.Equal("4", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
         Assert.Equal("1", Scalar(reopened, "PRAGMA cipher_status;"));
         Assert.Equal("wal", Scalar(reopened, "PRAGMA journal_mode;"));
         Assert.Equal("1", Scalar(reopened, "PRAGMA foreign_keys;"));
@@ -53,7 +52,7 @@ public sealed class TranscriptSchemaTests
         byte[] hash = SHA256.HashData("Synthetic finalized transcript"u8);
         const long anchorUtc = 639313344000000000;
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        using var database = new TestDatabase();
+        using var database = new EncryptedTestDatabase();
         string? firstChecksum;
         using (SqliteConnection versionOne = database.Store.CreateNew())
         {
@@ -115,8 +114,13 @@ public sealed class TranscriptSchemaTests
             transaction.Commit();
         }
 
+        using (SqliteConnection versionThree = database.Store.OpenExisting())
+        {
+            SchemaMigrator.Apply(versionThree, TranscriptSchema.Migrations[..3], TestAppVersion, cancellationToken);
+        }
+
         using SqliteConnection reopened = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
-        Assert.Equal("3", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
+        Assert.Equal("4", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
         Assert.Equal("1", Scalar(reopened, """
             SELECT count(*) FROM transcript_gaps g
             JOIN transcript_events e USING (session_id, source_id, stream_epoch, event_id, kind)
@@ -162,7 +166,7 @@ public sealed class TranscriptSchemaTests
     public void FailedUpgradeRollsBackSchemaAndVersionHistoryBeforeRetry()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
-        using var database = new TestDatabase();
+        using var database = new EncryptedTestDatabase();
         using (SqliteConnection connection = database.Store.CreateNew())
         {
             string firstMigration = TranscriptSchema.Migrations[0];
@@ -190,7 +194,7 @@ public sealed class TranscriptSchemaTests
         }
 
         using SqliteConnection upgraded = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
-        Assert.Equal("3", Scalar(upgraded, "SELECT count(*) FROM schema_versions;"));
+        Assert.Equal("4", Scalar(upgraded, "SELECT count(*) FROM schema_versions;"));
         Assert.Equal("1", Scalar(upgraded, "SELECT count(*) FROM sqlite_schema WHERE name = 'transcript_events';"));
     }
 
@@ -212,34 +216,5 @@ public sealed class TranscriptSchemaTests
         using SqliteCommand command = connection.CreateCommand();
         command.CommandText = sql;
         return Convert.ToString(command.ExecuteScalar(), CultureInfo.InvariantCulture);
-    }
-
-    private sealed class TestDatabase : IDisposable
-    {
-        private readonly DirectoryInfo sandbox = Directory.CreateTempSubdirectory("sidecue-schema-test-");
-        private readonly SidecueDataPaths paths;
-
-        public TestDatabase()
-        {
-            paths = SidecueDataPaths.ForRoot(Path.Combine(sandbox.FullName, "store"));
-            string nativePath = Environment.GetEnvironmentVariable(SqlCipherFactAttribute.NativePathVariable)
-                ?? throw new InvalidOperationException("The reviewed SQLCipher test DLL must be configured.");
-            Store = new EncryptedDatabaseStore(paths, nativePath);
-        }
-
-        public EncryptedDatabaseStore Store { get; }
-
-        public void Dispose()
-        {
-            if (Directory.Exists(paths.RootDirectory))
-            {
-                foreach (string file in Directory.EnumerateFiles(paths.RootDirectory))
-                {
-                    File.Delete(file);
-                }
-                Directory.Delete(paths.RootDirectory);
-            }
-            sandbox.Delete();
-        }
     }
 }

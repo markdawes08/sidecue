@@ -3207,10 +3207,10 @@
       "id": "SC-014",
       "phase": 2,
       "title": "Build versioned profiles and bounded context snapshots",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "SC-001",
-        "SC-008"
+        "SC-008D"
       ],
       "requires_gates": [],
       "scope": [
@@ -3248,12 +3248,12 @@
       "id": "SC-014A",
       "phase": 2,
       "title": "Persist immutable assistance profile versions",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-014",
       "depends_on": [
         "SC-001",
-        "SC-008"
+        "SC-008D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -3271,15 +3271,16 @@
       ],
       "owned_areas": [
         "src/Sidecue.Infrastructure/Profiles/",
+        "src/Sidecue.Infrastructure/Persistence/",
         "src/Sidecue.Application/Context/",
-        "prompts/",
-        "tests/Sidecue.Application.Tests/Context/"
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/"
       ],
       "out_of_scope": [
         "No context assembly, model benchmarking or profile editor UI in this child."
       ],
       "prerequisites": [
-        "Typed ProfileVersionId/configuration contracts and encrypted storage are available."
+        "Typed ProfileVersionId/configuration contracts and the hash-verified encrypted store exercised by SC-008B and SC-008D."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3293,7 +3294,9 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/SC-014A/2026-11-28.md"
+      ],
       "blockers": [],
       "owner": null
     },
@@ -3306,6 +3309,7 @@
       "parent_id": "SC-014",
       "depends_on": [
         "SC-001",
+        "SC-008D",
         "SC-008",
         "SC-014A"
       ],
@@ -3359,6 +3363,7 @@
       "parent_id": "SC-014",
       "depends_on": [
         "SC-001",
+        "SC-008D",
         "SC-008",
         "SC-014B"
       ],

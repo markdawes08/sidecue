@@ -157,6 +157,36 @@ internal static class TranscriptSchema
         ) STRICT;
         CREATE INDEX transcript_event_aliases_by_canonical
             ON transcript_event_aliases (session_id, source_id, stream_epoch, canonical_event_id);
+        """,
+        """
+        CREATE TABLE assistance_profiles (
+            id BLOB NOT NULL PRIMARY KEY CHECK (length(id) = 16 AND id <> zeroblob(16))
+        ) STRICT;
+
+        CREATE TABLE prompt_profile_versions (
+            id BLOB NOT NULL PRIMARY KEY CHECK (length(id) = 16 AND id <> zeroblob(16)),
+            profile_id BLOB NOT NULL REFERENCES assistance_profiles (id),
+            version INTEGER NOT NULL CHECK (version > 0),
+            behavior TEXT NOT NULL,
+            note_template TEXT NOT NULL,
+            followup_template TEXT NOT NULL,
+            output_schema TEXT,
+            live_settings_json TEXT NOT NULL CHECK (json_valid(live_settings_json) AND json_type(live_settings_json) = 'array'),
+            detailed_settings_json TEXT NOT NULL CHECK (json_valid(detailed_settings_json) AND json_type(detailed_settings_json) = 'array'),
+            created_utc INTEGER NOT NULL,
+            UNIQUE (profile_id, version)
+        ) STRICT;
+
+        CREATE TRIGGER prompt_profile_versions_immutable
+        BEFORE UPDATE ON prompt_profile_versions
+        BEGIN
+            SELECT RAISE(ABORT, 'Profile versions cannot be changed.');
+        END;
+
+        CREATE TABLE assistance_profile_selection (
+            id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+            profile_id BLOB NOT NULL REFERENCES assistance_profiles (id)
+        ) STRICT;
         """
     ];
 

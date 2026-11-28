@@ -18,6 +18,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | ADR-012 | Baseline clarification | Native/provider checks require real evidence | Mock tests do not close Windows or quality gates |
 | [ADR-013](#adr-013-local-transcript-storage-development) | Adopted | Build the transcript schema and writer against the reviewed local encrypted store | Full SC-004 evidence is required at SC-008C |
 | [ADR-014](#adr-014-local-screenshot-prototype-development) | Adopted | Develop the screenshot prototype with the local window policy | Full SC-002 evidence is required at SC-005C |
+| [ADR-015](#adr-015-local-assistance-profile-storage) | Adopted | Build profile storage against the reviewed local encrypted store | Transcript context and SC-014 completion still require full SC-008 |
 
 ## ADR-013 Local transcript storage development
 
@@ -30,6 +31,12 @@ SC-008A and then SC-008B may use that exact binary for local development and foc
 Adopted November 27, 2026. SC-002B established the local window policy and SC-002G exercised real foreground retention with a synthetic target. SC-005D can use synthetic pixels to prove preview consent and frame ownership. The selected-target prototype and resource handling can then be developed locally against the implemented window policy. [Window policy evidence](evidence/SC-002B/2026-11-06.md) · [Foreground evidence](evidence/SC-002G/2026-11-27.md)
 
 SC-005E exercises picker dismissal from the local prototype on one display. SC-005C still requires all of SC-002 and the physical screenshot matrix. SC-005 cannot close until that evidence exists. If overlay verification changes the window policy, repeat the affected preview and picker checks with the corrected policy. Request-scoped screenshot integration still belongs to SC-023 and its existing prerequisites.
+
+## ADR-015 Local assistance profile storage
+
+Adopted November 28, 2026. SC-014A stores profile settings by version without reading transcript content. SC-008B provides the encrypted migration chain and serialized writer. SC-008D demonstrated rollback and recovery against the reviewed native candidate. Use that exact candidate with disposable synthetic data to implement and test the profile migration and store locally. [Writer evidence](evidence/SC-008B/2026-11-27.md) · [Interruption evidence](evidence/SC-008D/2026-11-27.md)
+
+SC-014B and SC-014C retain full SC-008 as an explicit prerequisite, so they and the SC-014 parent remain pending until clean-environment and transcript proof are complete. If that proof requires a different native binary or storage behavior, repeat the affected profile migration and storage tests. Profile code does not enter application startup or provider integration in SC-014A.
 
 ## Selections to resolve during implementation
 

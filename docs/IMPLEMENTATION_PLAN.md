@@ -470,7 +470,7 @@ Expected owned areas: `docs/evidence/SC-013/`, `tests/Sidecue.Replay.Tests/`, `t
 
 **Build versioned profiles and bounded context snapshots**
 
-Phase: 2. Dependencies: SC-001, SC-008. Required gates: none beyond task dependencies.
+Phase: 2. Local profile storage uses SC-001 and SC-008D. SC-014B, SC-014C and feature completion require full SC-008. Required gates: none beyond task dependencies. [Sequencing decision](DECISIONS.md#adr-015-local-assistance-profile-storage)
 
 Scope:
 

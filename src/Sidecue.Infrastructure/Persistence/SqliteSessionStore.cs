@@ -1,12 +1,14 @@
 using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 using Sidecue.Application.Abstractions;
+using Sidecue.Application.Context;
 using Sidecue.Core.Contracts;
+using Sidecue.Infrastructure.Profiles;
 
 namespace Sidecue.Infrastructure.Persistence;
 
-/// <summary>Serializes durable transcript operations on a bounded background worker.</summary>
-public sealed class SqliteSessionStore : ISessionStore, IAsyncDisposable
+/// <summary>Serializes durable transcript and profile operations on a bounded background worker.</summary>
+public sealed class SqliteSessionStore : ISessionStore, IAssistanceProfileStore, IAsyncDisposable
 {
     private const int PendingCapacity = 32;
     private readonly Channel<WorkItem> queue = Channel.CreateBounded<WorkItem>(
@@ -49,6 +51,40 @@ public sealed class SqliteSessionStore : ISessionStore, IAsyncDisposable
         return Enqueue(connection => TranscriptJournal.Read(connection, id, ct), ct);
     }
 
+    public Task<AssistanceProfileVersion> SaveVersionAsync(AssistanceProfileId profileId, ProfileVersionId versionId,
+        AssistanceProfileSettings settings, CancellationToken ct)
+    {
+        ValidateProfileId(profileId);
+        ValidateVersionId(versionId);
+        ArgumentNullException.ThrowIfNull(settings);
+        return Enqueue(connection => ProfileJournal.SaveVersion(connection, profileId, versionId, settings, ct), ct);
+    }
+
+    public Task SelectProfileAsync(AssistanceProfileId profileId, CancellationToken ct)
+    {
+        ValidateProfileId(profileId);
+        return Enqueue(connection => ProfileJournal.SelectProfile(connection, profileId, ct), ct);
+    }
+
+    public Task<AssistanceProfileVersion?> ReadSelectedAsync(CancellationToken ct) =>
+        Enqueue(connection => ProfileJournal.ReadSelected(connection, ct), ct);
+
+    public Task<AssistanceProfileVersion?> ReadVersionAsync(ProfileVersionId versionId, CancellationToken ct)
+    {
+        ValidateVersionId(versionId);
+        return Enqueue(connection => ProfileJournal.ReadVersion(connection, versionId, ct), ct);
+    }
+
+    private static void ValidateProfileId(AssistanceProfileId id)
+    {
+        if (id.Value == Guid.Empty) throw new ArgumentException("A profile identity is required.", nameof(id));
+    }
+
+    private static void ValidateVersionId(ProfileVersionId id)
+    {
+        if (id.Value == Guid.Empty) throw new ArgumentException("A profile version identity is required.", nameof(id));
+    }
+
     private Task<T> Enqueue<T>(Func<SqliteConnection, T> action, CancellationToken ct)
     {
         if (ct.IsCancellationRequested)
@@ -62,7 +98,7 @@ public sealed class SqliteSessionStore : ISessionStore, IAsyncDisposable
             return item.Completion;
         }
         ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
-        return Task.FromException<T>(new EncryptedDatabaseException("The transcript store is busy and cannot accept another operation."));
+        return Task.FromException<T>(new EncryptedDatabaseException("The encrypted store is busy and cannot accept another operation."));
     }
 
     private async Task DrainAsync(SqliteConnection connection)

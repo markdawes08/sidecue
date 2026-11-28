@@ -1,6 +1,6 @@
 # Current project context
 
-Updated November 27, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
+Updated November 28, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
 
 Sidecue currently has a minimal WPF shell, an overlay prototype, separate Windows microphone and playback capture adapters, a session lifecycle coordinator, and a synthetic contract replay. Audio, providers and persistence are not connected to the shell or lifecycle. Overlay screen sharing and physical audio behavior are not fully verified.
 
@@ -21,6 +21,8 @@ Read [the execution rules](IMPLEMENTATION_PLAN.md), the relevant [task card](tas
 SC-008A adds the encrypted schema for sessions, timelines, stream epochs, final revisions and gaps. SC-008B implements the serialized writer and commit-ordered snapshots. Equivalent revision replays retain the original commit version. Migration 3 scopes segment IDs by stream epoch and binds replay IDs. Reopened snapshots retain exact intervals, amendment history and word-speaker spans. The separate provisional projection fences late partials after a commit. The 42 Infrastructure and 17 replay checks passed on this PC. [Schema evidence](evidence/SC-008A/2026-11-27.md) · [Writer evidence](evidence/SC-008B/2026-11-27.md)
 
 SC-008D interrupted the production transcript journal in two test-owned processes. The pre-commit amendment rolled back, and the post-commit amendment survived with its original version and provenance. Both live WAL scans and the existing durability cases passed. [Local interruption evidence](evidence/SC-008D/2026-11-27.md)
+
+SC-014A adds immutable profile versions and explicit selection to the encrypted store's existing writer. A selected profile uses its newest version, while saved requests and artifacts can resolve the exact version they pin. Schema 4 preserves existing transcripts. Release built cleanly, and 40 Application and 44 Infrastructure tests passed. SC-014B still needs full SC-008 before it can assemble transcript context. [Profile evidence](evidence/SC-014A/2026-11-28.md) · [Sequencing decision](DECISIONS.md#adr-015-local-assistance-profile-storage)
 
 SC-002G verified foreground retention on one display during four synthetic updates. SC-002H verified live input-mode focus and observed that the Hide shortcut removed both overlay windows. A Desktop test verified exact WPF text delivery. SC-002C still needs mixed DPI, physical keyboard input and the remaining auxiliary-window checks. [Foreground evidence](evidence/SC-002G/2026-11-27.md) · [Input and hide evidence](evidence/SC-002H/2026-11-27.md)
 

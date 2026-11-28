@@ -67,6 +67,8 @@ Final revision insertion, dedup identity, and transcript version increment occur
 
 A request records its exact committed transcript version. Retrieval and summaries read a consistent evidence snapshot, not a moving combination of earlier and later rows. A later transcript amendment does not alter the evidence that produced an old answer; it can mark that answer as based on an earlier version.
 
+Schema migration 4 adds immutable assistance profile versions and the selected profile identity. A save appends a version with pinned live and detailed model settings and budgets. The selected profile resolves to its latest version, and an earlier request or artifact can resolve its exact `ProfileVersionId`. An equivalent save retry returns the original version. Conflicting reuse of a version ID fails. Profile operations share the encrypted store's bounded writer with transcript operations. Development builds that only support schema 3 reject schema 4 by migration history.
+
 Use prepared statements for values. Do not construct SQL from filenames, model output, or user text. Escape/validate FTS query syntax separately from SQL parameterization. Avoid long transactions during provider calls, document parsing, or user interaction.
 
 ## Session and processing state
