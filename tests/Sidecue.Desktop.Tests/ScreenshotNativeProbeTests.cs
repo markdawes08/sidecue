@@ -24,7 +24,8 @@ public sealed class ScreenshotNativeProbeTests
     public Task CapturesOnlyTheSyntheticWindow() => RunOnStaAsync(async (handle, cancellationToken) =>
     {
         // Request exactly the test's own HWND. No desktop or user window is a capture candidate.
-        GraphicsCaptureItem item = CreateItemForWindow(handle);
+        Marshal.ThrowExceptionForHR(TryCreateItemForWindow(handle, out GraphicsCaptureItem? result));
+        GraphicsCaptureItem item = Assert.IsType<GraphicsCaptureItem>(result);
         var size = item.Size;
         using OwnedScreenshotFrame frame = await WindowsGraphicsCaptureFrame.CaptureAsync(item, cancellationToken);
 
@@ -114,7 +115,7 @@ public sealed class ScreenshotNativeProbeTests
         }
     }
 
-    private static GraphicsCaptureItem CreateItemForWindow(nint window)
+    internal static int TryCreateItemForWindow(nint window, out GraphicsCaptureItem? result)
     {
         using IObjectReference factory = ActivationFactory.Get("Windows.Graphics.Capture.GraphicsCaptureItem", CaptureItemInteropId);
         nint vtable = Marshal.ReadIntPtr(factory.ThisPtr);
@@ -123,8 +124,9 @@ public sealed class ScreenshotNativeProbeTests
         nint item = 0;
         try
         {
-            Marshal.ThrowExceptionForHR(create(factory.ThisPtr, window, in CaptureItemId, out item));
-            return Assert.IsType<GraphicsCaptureItem>(MarshalInspectable<GraphicsCaptureItem>.FromAbi(item));
+            int hresult = create(factory.ThisPtr, window, in CaptureItemId, out item);
+            result = hresult < 0 ? null : Assert.IsType<GraphicsCaptureItem>(MarshalInspectable<GraphicsCaptureItem>.FromAbi(item));
+            return hresult;
         }
         finally
         {
@@ -141,7 +143,7 @@ public sealed class ScreenshotNativeProbeTests
         Assert.InRange(Math.Abs(pixel[2] - expected.R), 0, roundingTolerance);
     }
 
-    private static async Task RunOnStaAsync(Func<nint, CancellationToken, Task> test, string? pickerOwnerTitle = null)
+    internal static async Task RunOnStaAsync(Func<nint, CancellationToken, Task> test, string? pickerOwnerTitle = null)
     {
         Assert.True(Environment.UserInteractive, "The screenshot probe requires an interactive Windows desktop.");
         Assert.True(GraphicsCaptureSession.IsSupported(), "Windows Graphics Capture is unavailable on this desktop.");

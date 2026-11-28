@@ -1,6 +1,6 @@
 # Windows test matrix
 
-Initial status: **all cases are not-run**. This matrix is a test specification. Preparing it does not validate any operating system, device, meeting client, or capture mode.
+Each row lists the evidence required for that case. Where a run covers only some variants, the linked record identifies which ones were exercised.
 
 ## Environment records
 
@@ -33,9 +33,9 @@ For every row, exercise these Sidecue surfaces: main overlay, command bar, dashb
 | CAP-07 | Google Meet in Edge | Application window | Home and Pro; same browser version recorded; all relevant surfaces | not-run |
 | CAP-08 | Google Meet in Edge | Entire monitor | Home and Pro; all surfaces; monitor movement and sharing restart | not-run |
 | CAP-09 | Supported browser meeting | Browser tab | Record the actual capture behavior and audio mode; do not infer results from window share | not-run |
-| CAP-10 | Direct local capture API probe | Window and monitor | API return/error, DWM/window style, each owned top-level HWND, recreate after UI changes | not-run |
+| CAP-10 | Direct local capture API probe | Window and monitor | API return/error, DWM/window style, each owned top-level HWND, recreate after UI changes | Partial. Overlay and details window tested on Home 25H2. |
 
-[SC-002A evidence](evidence/SC-002A/2026-11-06.md) covers the prototype's local HWND/API and lifecycle subset only. It includes no window/monitor capture observation and does not complete CAP-10 or any receiving-client row.
+[SC-002A](evidence/SC-002A/2026-11-06.md) covers affinity readback and HWND lifecycle. [SC-002I](evidence/SC-002I/2026-11-28.md) directly captured the overlay and details window by HWND. Each session delivered its first frame after exclusion was lifted. Monitor capture and direct capture after window recreation remain on SC-002C. Teams, Zoom and Meet require their own receiving-client observations.
 
 Each required variant needs its own evidence record. A row passes only when its required variants pass for the declared support set. Any untested capture path remains untested. A software/client/driver update that changes capture behavior requires rerunning affected rows. The public behavior is exclusion from verified supported capture paths, not universal undetectability or removal from Task Manager.
 

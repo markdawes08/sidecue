@@ -303,6 +303,7 @@
         "SC-002B",
         "SC-002G",
         "SC-002H",
+        "SC-002I",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -505,6 +506,39 @@
       "owner": null
     },
     {
+      "id": "SC-002I",
+      "phase": 0,
+      "title": "Observe direct window capture of the overlay and details",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002B", "SC-005B"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": [
+        "Exercise the CAP-10 direct-window path against test-owned instances of the production overlay and details window on the local Windows desktop."
+      ],
+      "acceptance": [
+        "Confirm Windows applies the requested affinity and attempt capture by exact HWND for each surface. Verify a recognizable synthetic frame from that same HWND with affinity off.",
+        "Record which capture stage returned a frame or refused the request, and whether any protected content was visible. Timeouts and unrelated errors are inconclusive."
+      ],
+      "validation": [
+        "Run the opt-in Windows Graphics Capture probe with finite deadlines. Retain only dimensions, status and pixel classifications."
+      ],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-002I/"],
+      "out_of_scope": [
+        "Whole-monitor, mixed-DPI and remote observer variants retain their existing prerequisites."
+      ],
+      "prerequisites": [
+        "Interactive Windows desktop, an SDR display and the working native exact-window test path."
+      ],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 3], "acceptance": [], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002I/2026-11-28.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -561,7 +595,8 @@
       "follow_ups": [
         "Obtain two active monitors at different scaling settings and verify movement, placement and the required monitor cases.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
-        "Exercise supported auxiliary and suppressed popup behavior and repeat the relevant hide checks across the required monitor cases."
+        "Exercise supported auxiliary and suppressed popup behavior and repeat the relevant hide checks across the required monitor cases.",
+        "Complete the remaining CAP-10 direct capture variants on a synthetic desktop, including monitor capture of both surfaces and checks after window recreation."
       ],
       "blockers": [
         "Only one active monitor at 150% scaling is available; the owner cannot connect a second mixed-DPI display now."
