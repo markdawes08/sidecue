@@ -240,8 +240,15 @@ public sealed class RecoveringAudioCapture : IAsyncDisposable
                         {
                             cleanupDeferred = true;
                             _ = ObservePumpsAsync(frameTask, statusTask);
-                            gapStart ??= state.LastEnd ?? attemptStarted;
-                            gapSource ??= currentSource;
+                            // A slow End or Pause is a capture failure. Only an actual
+                            // device transition opens a DeviceUnavailable interval.
+                            gapStart = state.GapStart;
+                            gapSource = state.PreviousSource;
+                            if (changeRequested && gapStart is null)
+                            {
+                                gapStart = state.LastEnd ?? attemptStarted;
+                                gapSource = currentSource;
+                            }
                             Fail(currentSource, EventErrorCategory.Unknown, gapStart);
                             break;
                         }

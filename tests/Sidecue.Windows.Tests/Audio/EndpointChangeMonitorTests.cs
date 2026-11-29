@@ -23,6 +23,26 @@ public sealed class EndpointChangeMonitorTests
     }
 
     [Fact]
+    public void RepeatedDefaultNotificationsOnlySignalActualEndpointChanges()
+    {
+        var changes = new List<CaptureSourceKind>();
+        var router = new EndpointChangeRouter(changes.Add);
+        router.Initialize(DataFlow.Capture, router.SnapshotToken(DataFlow.Capture), "microphone");
+        router.Initialize(DataFlow.Render, router.SnapshotToken(DataFlow.Render), "speaker-a");
+
+        router.DefaultChanged(DataFlow.Render, Role.Multimedia, "speaker-b");
+        router.DefaultChanged(DataFlow.Capture, Role.Multimedia, "microphone");
+        router.DefaultChanged(DataFlow.Render, Role.Multimedia, "speaker-b");
+        Assert.Equal([CaptureSourceKind.RemotePlayback], changes);
+
+        changes.Clear();
+        router.DefaultChanged(DataFlow.Capture, Role.Multimedia, null);
+        router.DefaultChanged(DataFlow.Capture, Role.Multimedia, null);
+        router.DefaultChanged(DataFlow.Capture, Role.Multimedia, "microphone");
+        Assert.Equal([CaptureSourceKind.Microphone, CaptureSourceKind.Microphone], changes);
+    }
+
+    [Fact]
     public void OnlySelectedInactiveOrRemovedEndpointsTriggerRecovery()
     {
         var changes = new List<CaptureSourceKind>();

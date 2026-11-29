@@ -38,8 +38,8 @@ internal static class AudioRecoveryProbe
             using var monitor = new EndpointChangeMonitor();
             var micRequest = Request(clock, CaptureSourceKind.Microphone);
             var remoteRequest = Request(clock, CaptureSourceKind.RemotePlayback);
-            var mic = new Summary(micRequest);
-            var loopback = new Summary(remoteRequest);
+            var mic = new Summary(micRequest, clock);
+            var loopback = new Summary(remoteRequest, clock);
             var source = new ObservedCaptureSource(new WasapiCaptureSource(clock, new NAudioCaptureBackendFactory()), mic, loopback);
             await using var microphone = new RecoveringAudioCapture(source, micRequest, clock, monitor);
             await using var remote = new RecoveringAudioCapture(source, remoteRequest, clock, monitor);
@@ -132,11 +132,13 @@ internal static class AudioRecoveryProbe
                 CaptureSourceKind.RemotePlayback => playback,
                 _ => throw new ArgumentOutOfRangeException(nameof(request))
             };
-            return new ObservedRun(await source.OpenAsync(request, ct).ConfigureAwait(false), summary);
+            var run = await source.OpenAsync(request, ct).ConfigureAwait(false);
+            summary.Lifetime(request.Source, "Opened");
+            return new ObservedRun(run, summary, request.Source);
         }
     }
 
-    private sealed class ObservedRun(IAudioCaptureRun inner, Summary summary) : IAudioCaptureRun
+    private sealed class ObservedRun(IAudioCaptureRun inner, Summary summary, SourceIdentity source) : IAudioCaptureRun
     {
         public CaptureStatusEvent? TerminalStatus => inner.TerminalStatus;
         public async IAsyncEnumerable<OwnedAudioFrame> ReadFramesAsync([EnumeratorCancellation] CancellationToken ct)
@@ -149,18 +151,42 @@ internal static class AudioRecoveryProbe
             }
         }
         public IAsyncEnumerable<CaptureStatusEvent> ReadStatusAsync(CancellationToken ct) => inner.ReadStatusAsync(ct);
-        public Task StopAsync(CaptureStopReason reason, CancellationToken ct) => inner.StopAsync(reason, ct);
-        public ValueTask DisposeAsync() => inner.DisposeAsync();
+        public async Task StopAsync(CaptureStopReason reason, CancellationToken ct)
+        {
+            summary.Lifetime(source, "StopRequested", reason, inner.TerminalStatus);
+            await inner.StopAsync(reason, ct).ConfigureAwait(false);
+            summary.Lifetime(source, "StopCompleted", reason, inner.TerminalStatus);
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            await inner.DisposeAsync().ConfigureAwait(false);
+            summary.Lifetime(source, "Disposed", terminal: inner.TerminalStatus);
+        }
     }
 
-    private sealed class Summary(CaptureRequest request)
+    private sealed class Summary(CaptureRequest request, QpcSessionClock clock)
     {
         private const int MaximumEpochs = 128;
         private readonly Lock _gate = new();
         private readonly Dictionary<long, Epoch> _epochs = [];
+        private readonly List<RawLifetimeEvent> _rawLifetime = [];
         private int _omittedEpochEvents;
         private bool _identityValid = true;
         private bool _timelineValid = true;
+
+        internal void Lifetime(SourceIdentity source, string stage, CaptureStopReason? reason = null,
+            CaptureStatusEvent? terminal = null)
+        {
+            lock (_gate)
+            {
+                // Four entries per raw capture lifetime. Snapshot before returning even if
+                // the recovery deadline left a native cleanup operation outstanding.
+                if (_rawLifetime.Count >= MaximumEpochs * 4) { _omittedEpochEvents++; return; }
+                _rawLifetime.Add(new(source.StreamEpoch.Value, clock.GetPosition().Offset.Value, stage,
+                    reason?.ToString(), terminal?.State.ToString(), terminal?.Error?.ToString()));
+            }
+        }
 
         internal void RawFrame(AudioFrameMetadata metadata)
         {
@@ -221,7 +247,8 @@ internal static class AudioRecoveryProbe
             lock (_gate)
             {
                 return new SourceResult(request.Selection.Kind.ToString(), _identityValid, _timelineValid, _omittedEpochEvents,
-                    terminal?.State.ToString(), terminal?.Error?.ToString(), _epochs.OrderBy(item => item.Key).Select(item => item.Value).ToArray());
+                    terminal?.State.ToString(), terminal?.Error?.ToString(), _epochs.OrderBy(item => item.Key).Select(item => item.Value).ToArray(),
+                    _rawLifetime.ToArray());
             }
         }
 
@@ -272,8 +299,10 @@ internal static class AudioRecoveryProbe
         public long ReportedDurationMicroseconds { get; set; }
     }
 
+    private sealed record RawLifetimeEvent(long Epoch, long OffsetMicroseconds, string Stage, string? Reason,
+        string? RawTerminalState, string? RawTerminalError);
     private sealed record SourceResult(string Source, bool ValidIdentity, bool ValidTimeline, int OmittedEpochEvents,
-        string? TerminalState, string? TerminalError, Epoch[] Epochs);
+        string? TerminalState, string? TerminalError, Epoch[] Epochs, RawLifetimeEvent[] RawLifetime);
     private sealed record ProbeResult(DateTimeOffset RecordedUtc, int DurationSeconds, string OperatingSystem, string Runtime,
         SourceResult? Microphone, SourceResult? Loopback, string? FailureType);
 }

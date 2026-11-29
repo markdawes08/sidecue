@@ -1,0 +1,6 @@
+2026-11-29T09:50:12.898443+00:00 READY renderMultimedia=r0 captureMultimedia=c0
+6.192s default render Multimedia r1 changed
+6.193s default render Console r1 changed
+12.250s default render Console r0 changed
+12.250s default render Multimedia r0 changed
+END

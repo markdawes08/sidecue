@@ -136,8 +136,9 @@ public sealed class EndpointChangeMonitor : IAudioEndpointChangeMonitor
 internal sealed class EndpointChangeRouter(Action<CaptureSourceKind> signal)
 {
     internal sealed record Snapshot(string? DeviceId);
-    private Snapshot _microphone = new(null);
-    private Snapshot _playback = new(null);
+    private static readonly Snapshot Unobserved = new(DeviceId: null);
+    private Snapshot _microphone = Unobserved;
+    private Snapshot _playback = Unobserved;
 
     internal Snapshot SnapshotToken(DataFlow flow) => flow switch
     {
@@ -156,16 +157,15 @@ internal sealed class EndpointChangeRouter(Action<CaptureSourceKind> signal)
 
     internal void DefaultChanged(DataFlow flow, Role role, string? deviceId)
     {
-        if (role != Role.Multimedia) { return; }
-        if (flow == DataFlow.Capture)
+        if (role != Role.Multimedia || flow is not (DataFlow.Capture or DataFlow.Render)) { return; }
+        var replacement = new Snapshot(deviceId);
+        var previous = flow == DataFlow.Capture
+            ? Interlocked.Exchange(ref _microphone, replacement)
+            : Interlocked.Exchange(ref _playback, replacement);
+        // Exchange even on a repeat so an older initialization read cannot win.
+        if (ReferenceEquals(previous, Unobserved) || !string.Equals(previous.DeviceId, deviceId, StringComparison.Ordinal))
         {
-            Interlocked.Exchange(ref _microphone, new Snapshot(deviceId));
-            signal(CaptureSourceKind.Microphone);
-        }
-        else if (flow == DataFlow.Render)
-        {
-            Interlocked.Exchange(ref _playback, new Snapshot(deviceId));
-            signal(CaptureSourceKind.RemotePlayback);
+            signal(flow == DataFlow.Capture ? CaptureSourceKind.Microphone : CaptureSourceKind.RemotePlayback);
         }
     }
 

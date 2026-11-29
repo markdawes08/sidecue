@@ -197,8 +197,10 @@ public sealed class RecoveringAudioCaptureTests
         Assert.Contains(statuses, status => status.Gap is { Certainty: TimingCertainty.Unknown } gap && gap.Source == second.Request.Source && gap.Interval.Start.Offset.Value == 150_000);
     }
 
-    [Fact]
-    public async Task NoncooperativeStopDoesNotStartAnotherEpochAndEventuallyDisposes()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NoncooperativeStopReportsDeviceLossOnlyAfterAnEndpointChange(bool changeEndpoint)
     {
         var clock = new TestClock();
         var request = Request(clock);
@@ -206,13 +208,26 @@ public sealed class RecoveringAudioCaptureTests
         var source = new FakeSource { BlockStop = true };
         await using var session = new RecoveringAudioCapture(source, request, clock, monitor);
         var first = await source.NextAsync();
-        monitor.Signal(CaptureSourceKind.Microphone);
-        await first.StopCalled.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
-        await session.StopAsync(CaptureStopReason.End, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
-        Assert.Equal(1, source.Opens);
-        Assert.Equal(CaptureState.Failed, session.TerminalStatus?.State);
-        Assert.False(first.Disposed);
-        first.ReleaseStop();
+        await using var frames = session.ReadFramesAsync(TestContext.Current.CancellationToken).GetAsyncEnumerator(TestContext.Current.CancellationToken);
+        first.Emit(100_000);
+        Assert.True(await frames.MoveNextAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken));
+        frames.Current.Dispose();
+        try
+        {
+            if (changeEndpoint)
+            {
+                monitor.Signal(CaptureSourceKind.Microphone);
+                await first.StopCalled.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
+            }
+            await session.StopAsync(CaptureStopReason.End, TestContext.Current.CancellationToken).WaitAsync(TimeSpan.FromSeconds(4), TestContext.Current.CancellationToken);
+            Assert.Equal(1, source.Opens);
+            Assert.Equal(CaptureState.Failed, session.TerminalStatus?.State);
+            Assert.Equal(GapReason.CaptureFailure, session.TerminalStatus?.Gap?.Reason);
+            var statuses = await CollectStatusesAsync(session);
+            Assert.Equal(changeEndpoint, statuses.Any(status => status.Gap?.Reason == GapReason.DeviceUnavailable));
+            Assert.False(first.Disposed);
+        }
+        finally { first.ReleaseStop(); }
         await first.DisposedSignal.Task.WaitAsync(TimeSpan.FromSeconds(3), TestContext.Current.CancellationToken);
         Assert.Equal(1, first.DisposeCount);
     }

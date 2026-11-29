@@ -1,0 +1,263 @@
+{
+  "RecordedUtc": "2026-11-29T09:53:12.9436877+00:00",
+  "DurationSeconds": 20,
+  "OperatingSystem": "Microsoft Windows 10.0.26200",
+  "Runtime": ".NET 10.0.14",
+  "Microphone": {
+    "Source": "Microphone",
+    "ValidIdentity": true,
+    "ValidTimeline": true,
+    "OmittedEpochEvents": 0,
+    "TerminalState": "Failed",
+    "TerminalError": "Unknown",
+    "Epochs": [
+      {
+        "EpochNumber": 0,
+        "Frames": 194,
+        "Samples": 309600,
+        "Bytes": 619200,
+        "EstimatedFrames": 194,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 193,
+        "EarliestStartMicroseconds": 433313,
+        "LatestEndMicroseconds": 20024255,
+        "StatusEvents": 7,
+        "Failures": 1,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 5,
+            "ReportedDurationMicroseconds": 240942
+          },
+          "CaptureFailure:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 22073105
+          }
+        },
+        "RawConsumedFormats": {
+          "48000Hz:2ch:FloatingPoint32": {
+            "Frames": 1938,
+            "Samples": 930240,
+            "DurationMicroseconds": 19380000
+          }
+        }
+      }
+    ],
+    "RawLifetime": [
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 210297,
+        "Stage": "Opened",
+        "Reason": null,
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 20062333,
+        "Stage": "StopRequested",
+        "Reason": "End",
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      }
+    ]
+  },
+  "Loopback": {
+    "Source": "RemotePlayback",
+    "ValidIdentity": true,
+    "ValidTimeline": true,
+    "OmittedEpochEvents": 0,
+    "TerminalState": "Stopped",
+    "TerminalError": null,
+    "Epochs": [
+      {
+        "EpochNumber": 0,
+        "Frames": 54,
+        "Samples": 85760,
+        "Bytes": 171520,
+        "EstimatedFrames": 54,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 53,
+        "EarliestStartMicroseconds": 37938,
+        "LatestEndMicroseconds": 5397938,
+        "StatusEvents": 4,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 2,
+            "ReportedDurationMicroseconds": 0
+          },
+          "DeviceUnavailable:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 398790
+          }
+        },
+        "RawConsumedFormats": {
+          "44100Hz:2ch:FloatingPoint32": {
+            "Frames": 536,
+            "Samples": 236376,
+            "DurationMicroseconds": 5360000
+          }
+        }
+      },
+      {
+        "EpochNumber": 1,
+        "Frames": 57,
+        "Samples": 90560,
+        "Bytes": 181120,
+        "EstimatedFrames": 57,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 56,
+        "EarliestStartMicroseconds": 5796728,
+        "LatestEndMicroseconds": 11456728,
+        "StatusEvents": 4,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 2,
+            "ReportedDurationMicroseconds": 0
+          },
+          "DeviceUnavailable:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 129909
+          }
+        },
+        "RawConsumedFormats": {
+          "48000Hz:2ch:FloatingPoint32": {
+            "Frames": 566,
+            "Samples": 271680,
+            "DurationMicroseconds": 5660000
+          }
+        }
+      },
+      {
+        "EpochNumber": 2,
+        "Frames": 85,
+        "Samples": 135360,
+        "Bytes": 270720,
+        "EstimatedFrames": 85,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 84,
+        "EarliestStartMicroseconds": 11586637,
+        "LatestEndMicroseconds": 20046637,
+        "StatusEvents": 3,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 0
+          }
+        },
+        "RawConsumedFormats": {
+          "44100Hz:2ch:FloatingPoint32": {
+            "Frames": 846,
+            "Samples": 373086,
+            "DurationMicroseconds": 8460000
+          }
+        }
+      }
+    ],
+    "RawLifetime": [
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 37452,
+        "Stage": "Opened",
+        "Reason": null,
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 5402676,
+        "Stage": "StopRequested",
+        "Reason": "Recovery",
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 5415313,
+        "Stage": "StopCompleted",
+        "Reason": "Recovery",
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 0,
+        "OffsetMicroseconds": 5533728,
+        "Stage": "Disposed",
+        "Reason": null,
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 1,
+        "OffsetMicroseconds": 5797123,
+        "Stage": "Opened",
+        "Reason": null,
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 1,
+        "OffsetMicroseconds": 11463941,
+        "Stage": "StopRequested",
+        "Reason": "Recovery",
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 1,
+        "OffsetMicroseconds": 11480152,
+        "Stage": "StopCompleted",
+        "Reason": "Recovery",
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 1,
+        "OffsetMicroseconds": 11580447,
+        "Stage": "Disposed",
+        "Reason": null,
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 2,
+        "OffsetMicroseconds": 11587294,
+        "Stage": "Opened",
+        "Reason": null,
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 2,
+        "OffsetMicroseconds": 20062641,
+        "Stage": "StopRequested",
+        "Reason": "End",
+        "RawTerminalState": null,
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 2,
+        "OffsetMicroseconds": 20072851,
+        "Stage": "StopCompleted",
+        "Reason": "End",
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      },
+      {
+        "Epoch": 2,
+        "OffsetMicroseconds": 20073010,
+        "Stage": "Disposed",
+        "Reason": null,
+        "RawTerminalState": "Stopped",
+        "RawTerminalError": null
+      }
+    ]
+  },
+  "FailureType": null
+}
