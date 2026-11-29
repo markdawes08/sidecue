@@ -1122,6 +1122,7 @@
         "SC-004B",
         "SC-004D",
         "SC-004E",
+        "SC-004F",
         "SC-004C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -1283,6 +1284,28 @@
       "owner": null
     },
     {
+      "id": "SC-004F",
+      "phase": 0,
+      "title": "Prepare an offline kit for the clean Windows storage checks",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-004",
+      "depends_on": ["SC-000", "SC-004B"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-004.md",
+      "scope": ["Package the existing cipher, storage and durability probes with a private Windows x64 runtime and the reviewed SC-004A DLL for the SC-004C run."],
+      "acceptance": ["An extracted kit can run all three checks without a checkout, SDK, restore or runtime installation. The runner records per-probe results and uses fresh writable scratch outside the kit."],
+      "validation": ["Run the extracted archive locally with the bundled runtime, verify the expected native identity, and check the failure path for a mismatched payload. Record the archive hash and what remains for clean Windows."],
+      "owned_areas": ["tools/", "tests/Sidecue.CipherProbe/", "docs/evidence/SC-004F/"],
+      "out_of_scope": ["Independent clean Windows verification, application installer, packaging candidate promotion and release distribution."],
+      "prerequisites": ["The three probe projects, reviewed native DLL, pinned .NET SDK and x64 runtime are available on the build host."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [1, 2], "acceptance": [], "validation": [1]},
+      "evidence": ["docs/evidence/SC-004F/2026-11-29.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-004C",
       "phase": 0,
       "title": "Verify encrypted durability and clean-environment loading",
@@ -1291,7 +1314,8 @@
       "parent_id": "SC-004",
       "depends_on": [
         "SC-000",
-        "SC-004B"
+        "SC-004B",
+        "SC-004F"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-004.md",
@@ -1337,7 +1361,7 @@
           "docs/evidence/SC-004C/2026-11-10-preflight.md"
         ],
       "follow_ups": [
-          "When a disposable clean Windows x64 PC or VM is available, follow docs/evidence/SC-004C/clean-environment.md to repeat native identity, key, FTS, artifact-scan and durability checks with the exact reviewed binary. The test can run on another machine.",
+          "When an independent clean Windows 11 x64 PC or VM is available, run the hash-verified SC-004F kit there as an ordinary user. Follow docs/evidence/SC-004C/clean-environment.md and retain the sanitized report of native identity, keys, FTS, artifact scans and durability.",
           "Verify the clean test's DLL directory is protected, and retain the exact-binary, distribution-notice, installed-directory and exclusive startup-provider checks on SC-006A/B before application wiring."
       ],
         "blockers": [

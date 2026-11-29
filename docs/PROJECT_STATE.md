@@ -1,6 +1,6 @@
 # Current project context
 
-Updated November 28, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
+Updated November 29, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
 
 Sidecue currently has a minimal WPF shell, an overlay prototype, separate Windows microphone and playback capture adapters, a session lifecycle coordinator, and a synthetic contract replay. Audio, providers and persistence are not connected to the shell or lifecycle. Overlay screen sharing and physical audio behavior are not fully verified.
 
@@ -8,7 +8,7 @@ SC-004B adds an infrastructure storage adapter with a random key protected by cu
 
 The [SC-004B evidence](evidence/SC-004B/2026-11-09.md) records a same-user process restart, concurrent live-WAL reopen, protected permissions, invalid keys, interrupted initialization, modified native DLL rejection and synthetic plaintext scans. The locked Release build and 153 existing tests passed; the focused probe passed after the final loader guard. Earlier [SC-004A evidence](evidence/SC-004A/2026-11-08.md) records the native candidate and canary. These results do not establish clean-VM, packaged-binary or portable-recovery behavior.
 
-The [SC-004C local preflight](evidence/SC-004C/2026-11-10-preflight.md) exercised abrupt termination before and after write and migration commits. Recovery, FTS and integrity checks passed on this Windows profile. SC-004C still needs a disposable clean Windows environment and can use the reviewed DLL on another PC. [Clean-run procedure](evidence/SC-004C/clean-environment.md)
+The SC-004C local preflight verified recovery, FTS and integrity after abrupt termination before and after write and migration commits on this Windows profile. [Preflight evidence](evidence/SC-004C/2026-11-10-preflight.md)
 
 SC-007 adds an application lifecycle coordinator with separate capture/generation states, immediate pause/end/recovery fences, context epochs and idempotent terminal effects. The [SC-007 evidence](evidence/SC-007/2026-11-10.md) records the 21 fake-backed lifecycle cases and affected test results. Its effect seam is not yet wired to devices, providers, UI or durable session storage. Integration must satisfy the nonblocking fence, inert capture lease, atomic finalization and publication requirements in [service contracts](CONTRACT_SERVICES.md); SC-010, SC-012 and SC-016 track the corresponding work. An uncooperative durable-start write can delay End, though capture remains fenced and disposal is bounded.
 
@@ -32,6 +32,6 @@ SC-005D adds a bounded BGRA32 screenshot frame and owned WPF preview. SC-005A co
 
 SC-004E rebuilt OpenSSL 3.5.9 and SQLCipher 4.20.0 with the SC-004D Perl toolchain. The new x64 DLL passed the local key, reopen, FTS and WAL checks. Its hash starts with `37b9f099`. The production loader still uses the SC-004A identity. SC-006A carries the selection and verification of the binary to package. [Toolchain evidence](evidence/SC-004D/2026-11-28.md) · [Rebuild and canary evidence](evidence/SC-004E/2026-11-28.md)
 
-The next storage check is **SC-004C** on a disposable clean Windows x64 PC or VM. SC-008C still needs full SC-004 proof. Hardware and live-provider checks remain on SC-002C, SC-003D and SC-009C. Run `powershell -NoProfile -File tools/show-task.ps1` for the live selection. [Clean Windows procedure](evidence/SC-004C/clean-environment.md) · [Transcript sequencing](DECISIONS.md#adr-013-local-transcript-storage-development)
+The next storage check is **SC-004C**. SC-004F supplies an offline ZIP with the three storage probes, a private .NET runtime and the reviewed SC-004A DLL. Use it on an independent clean Windows 11 x64 PC or VM with an ordinary account. SC-008C still needs this proof. Hardware and live-provider checks remain on SC-002C, SC-003D and SC-009C. Run `powershell -NoProfile -File tools/show-task.ps1` for live selection. [Kit build and local results](evidence/SC-004F/2026-11-29.md) · [Clean Windows procedure](evidence/SC-004C/clean-environment.md)
 
 The owner handles staging, committing and pushing. Leave the root README alone until asked. Keep private data and generated artifacts ignored, preserve sanitized evidence and lockfiles, test the affected behavior proportionally, and stop after one executable leaf per prompt.

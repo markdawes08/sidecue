@@ -1,0 +1,31 @@
+Sidecue storage verification kit
+Sidecue probes and scripts are copyright (c) 2026 Mark Dawes.
+
+SQLCipher Community 4.20.0
+Sidecue built native/sqlcipher.dll from Zetetic's Community sources.
+See SQLCipher.txt for Zetetic's copyright notice, conditions and disclaimer.
+
+OpenSSL 3.5.9
+The SQLCipher DLL includes OpenSSL's static crypto library.
+Copyright (c) 1998-2026 The OpenSSL Project Authors
+Copyright (c) 1995-1998 Eric A. Young, Tim J. Hudson
+All rights reserved.
+See Apache-2.0.txt.
+
+SQLitePCLRaw.core and SQLitePCLRaw.provider.dynamic_cdecl 3.0.5
+Copyright 2014-2025 SourceGear, LLC
+See Apache-2.0.txt.
+
+Microsoft.Data.Sqlite.Core and System.Security.Cryptography.ProtectedData 10.0.14
+Copyright (c) Microsoft Corporation. All rights reserved.
+See MIT.txt. ProtectedData-third-party.txt contains the additional notices
+from the ProtectedData package.
+
+Microsoft.Windows.SDK.NET.Ref 10.0.26100.57
+Microsoft.Windows.SDK.NET.dll and WinRT.Runtime.dll are from this package.
+Copyright (c) Microsoft Corporation. All rights reserved.
+The package's Windows SDK license terms are at https://aka.ms/WinSDKLicenseURL.
+
+Microsoft .NET Runtime 10.0.14 for Windows x64
+The original distribution includes LICENSE.txt and ThirdPartyNotices.txt in
+the kit's runtime directory.

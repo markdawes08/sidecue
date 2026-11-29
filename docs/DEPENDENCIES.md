@@ -43,6 +43,8 @@ SC-004D selects upstream Perl 5.45.5 specifically as a Windows build tool. This 
 
 The SQLCipher rebuild recipe invokes that helper for each candidate, compiles a fresh static OpenSSL crypto library, and links it into a separate DLL. The candidate manifest pins its hash and the expected runtime versions for the encrypted canary. The application loader still pins the SC-004A binary. [Build instructions](DEVELOPMENT.md) · [SC-004E rebuild record](evidence/SC-004E/2026-11-28.md)
 
+The SC-004F storage verification kit bundles Microsoft's .NET 10.0.14 Windows x64 runtime. The builder checks the runtime ZIP against Microsoft's release SHA-512 and includes its license and third-party notices. The kit uses the SC-004A DLL and locked probe dependencies. [Microsoft release metadata](https://dotnetcli.blob.core.windows.net/dotnet/release-metadata/10.0/releases.json) · [Kit identities and evidence](evidence/SC-004F/2026-11-29.md)
+
 ## CI inputs
 
 The [workflow](../.github/workflows/ci.yml) pins these official, MIT-licensed Actions:

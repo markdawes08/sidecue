@@ -1,18 +1,40 @@
-# Clean Windows storage verification
+# Run the storage checks on clean Windows
 
-This is the remaining SC-004C procedure, not a claim that the run occurred. Use a disposable clean Windows x64 VM or machine with a current-user profile, no real meeting data and no existing Sidecue user data. Record the OS build, account privilege level and exact repository revision. Do not treat an ordinary developer profile as a clean environment.
+SC-004C needs a clean Windows 11 x64 PC or disposable VM without development tools. Use an ordinary user account with a fresh profile and no Sidecue data. The kit uses synthetic data, runs offline and includes its runtime.
 
-1. Provide the reviewed SQLCipher DLL through a trusted transfer to a local directory protected from untrusted modification. Check SHA-256 against [the SC-004A manifest](../SC-004A/candidate-manifest.json). A different binary requires its own provenance review and validation; do not alter the pinned loader merely to make a test pass. No application package exists yet.
-2. Provide the source checkout and the SDK pinned in `global.json`. If needed, `powershell -NoProfile -File tools/setup-sdk.ps1` installs the hash-verified SDK under the checkout's ignored `artifacts/`; package restore needs the configured NuGet source. Keep the native DLL outside folders writable by untrusted identities.
-3. From the repository root, use the verified absolute DLL path in these commands:
+## Prepare the kit on the development PC
+
+Use the ZIP and SHA-256 from the [SC-004F evidence](../SC-004F/2026-11-29.md), or build a fresh kit from the desired revision with the reviewed SC-004A DLL. From the checkout, run `.\tools\build-storage-verification-kit.ps1 | Format-List` in PowerShell. Keep the printed ZIP path and full SHA-256 together in the build record. Provide the tester with the ZIP and the expected SHA-256 through a trusted channel.
+
+## Run on the clean PC
+
+1. Save the ZIP in Downloads. Open Windows PowerShell as the ordinary user. Compare the ZIP hash with the expected digest before unblocking or extracting it. Enter these commands together so a mismatch stops the run.
 
    ```powershell
-   powershell -NoProfile -File tools/probe-sqlcipher.ps1 -NativePath '<absolute-reviewed-dll-path>'
-   powershell -NoProfile -File tools/probe-storage.ps1 -NativePath '<absolute-reviewed-dll-path>'
-   powershell -NoProfile -File tools/probe-durability.ps1 -NativePath '<absolute-reviewed-dll-path>'
+   $zip = Join-Path $HOME 'Downloads\sidecue-storage-verification-win-x64.zip'
+   $expected = Read-Host 'Enter the SHA-256 from the trusted build record'
+   if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $expected.Trim()) {
+       throw 'ZIP digest mismatch. Obtain the correct archive before continuing.'
+   }
    ```
 
-4. Record exact commands, exit codes, SQLCipher/SQLite/OpenSSL versions, DLL and managed-binary hashes, test-source revision, actual directory permissions and all failures in a sanitized evidence record using [the template](../../../templates/TEST_EVIDENCE.md). The probes use generated synthetic data in ignored `artifacts/`; do not attach protected keys or databases. The durability probe forcibly terminates only its own child processes.
-5. Verify the tested loaded path and identity, wrong/no-key rejection, FTS and encrypted artifact scans, same-profile restart, and each reported interruption boundary. A successful local run does not prove clean-environment or packaged-binary behavior. Record the current-user DPAPI portability limitation; do not claim cross-profile recovery without a separate test.
+2. Extract into a fresh directory under the user's local profile. Check that other unprivileged accounts cannot modify the kit or replace it through a writable parent directory. Review the ACLs in place and record the relevant rights without account names or identifiers. If these directories are shared or writable by another ordinary account, use a protected location before running the probes.
 
-The reviewed DLL can be used for this clean run. SC-004D covers the build-time Perl toolchain and SC-004E covers a separate rebuilt candidate. SC-006A/B track notices, installed-directory protection and startup ownership for the eventual development package. Close SC-004C when its clean-run acceptance and remaining backlog actions have evidence.
+   ```powershell
+   $kit = Join-Path $env:LOCALAPPDATA ('SidecueVerification\kit-' + [guid]::NewGuid().ToString('N'))
+   Unblock-File -LiteralPath $zip
+   Expand-Archive -LiteralPath $zip -DestinationPath $kit
+   icacls $kit
+   icacls (Join-Path $kit 'native')
+   ```
+
+3. Run the script. It prints each probe's exit code and the path to `report.json` in a fresh directory under `%LocalAppData%\SidecueVerification\Runs`. A nonzero exit code requires investigation. The durability probe terminates its own test processes at specific transaction boundaries.
+
+   ```powershell
+   powershell -NoProfile -ExecutionPolicy RemoteSigned -File (Join-Path $kit 'run-storage-verification.ps1')
+   $LASTEXITCODE
+   ```
+
+4. Record the Windows build, account privilege, clean-machine conditions, archive hash, ACL observations, command, exit code and results in the [evidence template](../../../templates/TEST_EVIDENCE.md). Review the report for private paths and account details before sharing it. Leave generated databases and protected keys on the test machine.
+
+Verify the loaded native identity against the [SC-004A manifest](../SC-004A/candidate-manifest.json). Record wrong/missing-key rejection, same-profile restart, encrypted artifact scans, FTS and each reported interruption boundary. DPAPI recovery here covers the same Windows user profile. SC-006A/B retain the eventual installer, installed-directory protection and startup ownership checks.

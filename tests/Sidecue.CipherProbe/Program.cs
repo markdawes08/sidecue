@@ -19,10 +19,11 @@ if (args.Length == 2 && args[0] == "--plaintext-reader")
     catch (Exception exception) { Console.Error.WriteLine($"Ordinary SQLite reader failed: {exception.GetType().Name}."); return 1; }
 }
 
-if (args.Length != 2 || !Path.IsPathFullyQualified(args[0]) || !File.Exists(args[0]) ||
-    !Path.IsPathFullyQualified(args[1]) || !File.Exists(args[1]))
+if (args.Length is not (2 or 3) || !Path.IsPathFullyQualified(args[0]) || !File.Exists(args[0]) ||
+    !Path.IsPathFullyQualified(args[1]) || !File.Exists(args[1]) ||
+    (args.Length == 3 && !Path.IsPathFullyQualified(args[2])))
 {
-    Console.Error.WriteLine("Provide absolute paths to the native SQLCipher DLL and pinned build manifest.");
+    Console.Error.WriteLine("Provide absolute paths to the SQLCipher DLL, pinned build manifest and optional scratch directory.");
     return 2;
 }
 
@@ -42,7 +43,8 @@ catch (Exception exception)
     Console.Error.WriteLine($"Manifest or pre-load digest validation failed: {exception.GetType().Name}.");
     return 1;
 }
-var canaryDirectory = Path.Combine(AppContext.BaseDirectory, "canaries", Guid.NewGuid().ToString("N"));
+var scratchRoot = args.Length == 3 ? args[2] : Path.Combine(AppContext.BaseDirectory, "canaries");
+var canaryDirectory = Path.Combine(scratchRoot, Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(canaryDirectory);
 var privateTemp = Path.Combine(canaryDirectory, "temp");
 Directory.CreateDirectory(privateTemp);
