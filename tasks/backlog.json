@@ -307,6 +307,7 @@
         "SC-002J",
         "SC-002K",
         "SC-002L",
+        "SC-002M",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -608,6 +609,28 @@
       "owner": null
     },
     {
+      "id": "SC-002M",
+      "phase": 0,
+      "title": "Observe whole-monitor capture of both overlay windows on a synthetic desktop",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002K"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": ["Exercise the CAP-10 monitor target with the overlay and details on first creation and after reopening."],
+      "acceptance": ["A protected monitor frame shows the synthetic backdrop at each window's position. Positive controls on the same windows show their distinct landmarks after exclusion is lifted."],
+      "validation": ["Run an opt-in bounded Windows Graphics Capture probe on a separate synthetic desktop. Confirm window recreation and original desktop restoration and retain metadata only."],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-002M/", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Mixed-DPI movement, physical input and observer-side meeting client checks."],
+      "prerequisites": ["Interactive Windows 11, an active SDR display, the pinned Windows Desktop runtime, and permission to create a temporary desktop."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 3], "acceptance": [], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002M/2026-11-29.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -621,7 +644,8 @@
         "SC-002H",
         "SC-002J",
         "SC-002K",
-        "SC-002L"
+        "SC-002L",
+        "SC-002M"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-002.md",
@@ -667,8 +691,7 @@
       "follow_ups": [
         "With two active monitors at different scaling settings, move the overlay and details between displays, disconnect one and verify readable placement on the remaining monitor. SC-002J covers synthetic off-screen recovery on one display.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
-        "Exercise supported auxiliary surfaces, context menus, physical tooltip interactions and Hide across the required monitor cases. SC-002L covers WPF service-triggered child tooltips on one display.",
-        "Complete CAP-10 whole-monitor capture on a controlled synthetic desktop with both surfaces, including after they are recreated. SC-002I and SC-002K cover the exact-window cases."
+        "Exercise supported auxiliary surfaces, context menus, physical tooltip interactions and Hide across the required monitor cases. SC-002L covers WPF service-triggered child tooltips on one display."
       ],
       "blockers": [
         "Only one active monitor at 150% scaling is available; the owner cannot connect a second mixed-DPI display now."

@@ -115,16 +115,22 @@ public sealed class ScreenshotNativeProbeTests
         }
     }
 
-    internal static int TryCreateItemForWindow(nint window, out GraphicsCaptureItem? result)
+    internal static int TryCreateItemForWindow(nint window, out GraphicsCaptureItem? result) =>
+        TryCreateItem(window, methodSlot: 3, out result);
+
+    internal static int TryCreateItemForMonitor(nint monitor, out GraphicsCaptureItem? result) =>
+        TryCreateItem(monitor, methodSlot: 4, out result);
+
+    private static int TryCreateItem(nint target, int methodSlot, out GraphicsCaptureItem? result)
     {
         using IObjectReference factory = ActivationFactory.Get("Windows.Graphics.Capture.GraphicsCaptureItem", CaptureItemInteropId);
         nint vtable = Marshal.ReadIntPtr(factory.ThisPtr);
-        // CreateForWindow is the first IGraphicsCaptureItemInterop method after IUnknown.
-        var create = Marshal.GetDelegateForFunctionPointer<CreateForWindow>(Marshal.ReadIntPtr(vtable, 3 * IntPtr.Size));
+        // CreateForWindow and CreateForMonitor follow IUnknown and have the same ABI.
+        var create = Marshal.GetDelegateForFunctionPointer<CreateForTarget>(Marshal.ReadIntPtr(vtable, methodSlot * IntPtr.Size));
         nint item = 0;
         try
         {
-            int hresult = create(factory.ThisPtr, window, in CaptureItemId, out item);
+            int hresult = create(factory.ThisPtr, target, in CaptureItemId, out item);
             result = hresult < 0 ? null : Assert.IsType<GraphicsCaptureItem>(MarshalInspectable<GraphicsCaptureItem>.FromAbi(item));
             return hresult;
         }
@@ -229,7 +235,7 @@ public sealed class ScreenshotNativeProbeTests
     private static extern bool IsWindowVisible(nint window);
 
     [UnmanagedFunctionPointer(CallingConvention.StdCall)]
-    private delegate int CreateForWindow(nint factory, nint window, in Guid iid, out nint item);
+    private delegate int CreateForTarget(nint factory, nint target, in Guid iid, out nint item);
 }
 
 [AttributeUsage(AttributeTargets.Method)]
