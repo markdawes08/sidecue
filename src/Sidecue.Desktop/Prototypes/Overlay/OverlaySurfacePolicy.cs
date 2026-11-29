@@ -15,13 +15,21 @@ internal sealed class OverlaySurfacePolicy(
     private DispatcherOperation? _placementCheck;
     private bool _interactive;
 
+    static OverlaySurfacePolicy()
+    {
+        // WPF sends ToolTipOpening directly to the element that owns the tooltip.
+        // Class handlers cover template children and content added after Show.
+        ToolTipEventHandler handler = OnToolTipOpening;
+        EventManager.RegisterClassHandler(typeof(UIElement), ToolTipService.ToolTipOpeningEvent, handler);
+        EventManager.RegisterClassHandler(typeof(ContentElement), ToolTipService.ToolTipOpeningEvent, handler);
+    }
+
     internal CaptureExclusionResult Initialize()
     {
         var handle = new WindowInteropHelper(window).Handle;
         _source = HwndSource.FromHwnd(handle);
         _source?.AddHook(WindowMessage);
         window.ContextMenuOpening += OnContextMenuOpening;
-        window.ToolTipOpening += OnToolTipOpening;
         // A new WPF Window always reapplies affinity, even if Windows recycles a handle.
         return exclusion.Apply(handle);
     }
@@ -58,14 +66,19 @@ internal sealed class OverlaySurfacePolicy(
         _source?.RemoveHook(WindowMessage);
         _source = null;
         window.ContextMenuOpening -= OnContextMenuOpening;
-        window.ToolTipOpening -= OnToolTipOpening;
         GC.SuppressFinalize(this);
     }
 
-    // These routed events cover template children too. Attached IsEnabled values
-    // on Window alone do not inherit to controls such as ScrollBar.
+    // ContextMenuOpening bubbles from descendants to this window.
     private static void OnContextMenuOpening(object sender, ContextMenuEventArgs e) => e.Handled = true;
-    private static void OnToolTipOpening(object sender, ToolTipEventArgs e) => e.Handled = true;
+
+    private static void OnToolTipOpening(object sender, ToolTipEventArgs e)
+    {
+        if (Window.GetWindow((DependencyObject)sender) is OverlayWindow or OverlayDetailsWindow)
+        {
+            e.Handled = true;
+        }
+    }
 
     private nint WindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -282,6 +283,83 @@ public sealed partial class OverlayLifecycleTests
         }
         finally { owner.Close(); }
     });
+
+    [Fact]
+    public Task ChildToolTipsOpenOnlyInTheOrdinaryWindow() => RunOnStaAsync(() =>
+    {
+        var owner = CreateOwner();
+        owner.Content = new Grid();
+        using var host = new OverlayHost(owner,
+            new RecordingExclusion(new(CaptureExclusionStatus.ApiAccepted, CaptureExclusionReason.None)), new RecordingActivation());
+        try
+        {
+            owner.Show();
+            var overlay = host.Show();
+            var details = host.ShowDetails();
+            var ordinaryResult = RequestChildToolTip(owner);
+            var overlayResult = RequestChildToolTip(overlay);
+            var detailsResult = RequestChildToolTip(details, useInline: true);
+            TestContext.Current.TestOutputHelper?.WriteLine(
+                $"(Requests, handled, opened): ordinary {ordinaryResult}, overlay {overlayResult}, details {detailsResult}.");
+            Assert.True(ordinaryResult.Opened > 0);
+            Assert.Equal(0, ordinaryResult.Handled);
+            Assert.All(new[] { overlayResult, detailsResult }, result =>
+            {
+                Assert.True(result.Requests > 0);
+                Assert.Equal(result.Requests, result.Handled);
+                Assert.Equal(0, result.Opened);
+            });
+        }
+        finally { owner.Close(); }
+    });
+
+    private static (int Requests, int Handled, int Opened) RequestChildToolTip(Window window, bool useInline = false)
+    {
+        var tip = new ToolTip { Content = "Synthetic tooltip" };
+        var link = new Hyperlink(new Run("Tooltip target"));
+        var child = new TextBlock(link);
+        IInputElement target = useInline ? link : child;
+        var element = (DependencyObject)target;
+        ToolTipService.SetToolTip(element, tip);
+        ToolTipService.SetInitialShowDelay(element, 0);
+        ToolTipService.SetShowsToolTipOnKeyboardFocus(element, true);
+        var panel = Assert.IsType<Grid>(window.Content);
+        panel.Children.Add(child);
+        window.UpdateLayout();
+        int requests = 0;
+        int opened = 0;
+        int handled = 0;
+        ToolTipEventHandler observeOpening = (_, e) =>
+        {
+            requests++;
+            if (e.Handled) { handled++; }
+        };
+        if (useInline) { link.AddHandler(ToolTipService.ToolTipOpeningEvent, observeOpening, handledEventsToo: true); }
+        else { child.AddHandler(ToolTipService.ToolTipOpeningEvent, observeOpening, handledEventsToo: true); }
+        tip.Opened += (_, _) => opened++;
+        try
+        {
+            // Drive WPF's tooltip service on this STA without sending system-wide input.
+            var input = InputManager.Current;
+            nint handle = new WindowInteropHelper(window).Handle;
+            const int virtualKeyF24 = 0x87;
+            SendMessageW(handle, 0x0100, virtualKeyF24, 1); // WM_KEYDOWN
+            SendMessageW(handle, 0x0101, virtualKeyF24, unchecked((int)0xC0000001)); // WM_KEYUP
+            Assert.Same(Keyboard.PrimaryDevice, input.MostRecentInputDevice);
+            input.ProcessInput(new KeyboardFocusChangedEventArgs(Keyboard.PrimaryDevice, Environment.TickCount, null, target)
+            {
+                RoutedEvent = Keyboard.GotKeyboardFocusEvent,
+                Source = target
+            });
+            DrainDispatcher();
+            return (requests, handled, opened);
+        }
+        finally
+        {
+            tip.IsOpen = false;
+            panel.Children.Remove(child);
+        }
+    }
 
     [Fact]
     public Task FailedInteractivePolicyKeepsInputDisabledAndDisplaysTheError() => RunOnStaAsync(() =>

@@ -306,6 +306,7 @@
         "SC-002I",
         "SC-002J",
         "SC-002K",
+        "SC-002L",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -585,6 +586,28 @@
       "owner": null
     },
     {
+      "id": "SC-002L",
+      "phase": 0,
+      "title": "Prevent WPF child tooltips from opening on overlay surfaces",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002B"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": ["Correct the tooltip-opening policy for descendants of the main overlay and its details window."],
+      "acceptance": ["Service-triggered child tooltips are suppressed on both overlay surfaces, including children attached after window creation. Tooltips on an ordinary WPF window still open."],
+      "validation": ["Exercise the WPF tooltip service on test-owned child elements on both overlays and an ordinary control window. Record the before and after behavior and run the affected lifecycle tests."],
+      "owned_areas": ["src/Sidecue.Desktop/Prototypes/Overlay/", "tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-002L/"],
+      "out_of_scope": ["Programmatically opened popups, mixed-DPI input, whole-monitor capture and meeting-client verification."],
+      "prerequisites": ["The implemented overlay and details windows, the Windows Desktop runtime, and a WPF test desktop."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [3], "acceptance": [], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002L/2026-11-29.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -597,7 +620,8 @@
         "SC-002G",
         "SC-002H",
         "SC-002J",
-        "SC-002K"
+        "SC-002K",
+        "SC-002L"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-002.md",
@@ -643,7 +667,7 @@
       "follow_ups": [
         "With two active monitors at different scaling settings, move the overlay and details between displays, disconnect one and verify readable placement on the remaining monitor. SC-002J covers synthetic off-screen recovery on one display.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
-        "Exercise supported auxiliary and suppressed popup behavior and repeat the relevant hide checks across the required monitor cases.",
+        "Exercise supported auxiliary surfaces, context menus, physical tooltip interactions and Hide across the required monitor cases. SC-002L covers WPF service-triggered child tooltips on one display.",
         "Complete CAP-10 whole-monitor capture on a controlled synthetic desktop with both surfaces, including after they are recreated. SC-002I and SC-002K cover the exact-window cases."
       ],
       "blockers": [
