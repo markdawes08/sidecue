@@ -1120,6 +1120,8 @@
       "children": [
         "SC-004A",
         "SC-004B",
+        "SC-004D",
+        "SC-004E",
         "SC-004C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -1237,6 +1239,50 @@
         "owner": null
     },
     {
+      "id": "SC-004D",
+      "phase": 0,
+      "title": "Verify the Windows Perl toolchain for the encrypted database build",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-004",
+      "depends_on": ["SC-000", "SC-004A"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-004.md",
+      "scope": ["Provide a repeatable workspace-local Windows x64 Perl build from pinned upstream source containing both fixes for CVE-2026-15534."],
+      "acceptance": ["Verify source provenance beyond the version string and use the resulting native interpreter to configure the pinned OpenSSL source for Sidecue."],
+      "validation": ["Check source identity, reject a mismatched input, and verify the real interpreter and OpenSSL configuration in isolated build directories."],
+      "owned_areas": ["tools/", "docs/DEPENDENCIES.md", "docs/evidence/SC-004D/"],
+      "out_of_scope": ["SQLCipher rebuild, production loader changes and clean Windows verification."],
+      "prerequisites": ["Pinned MSVC x64 toolset and Windows SDK, reviewed upstream Perl release source and pinned OpenSSL source."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [1], "acceptance": [], "validation": []},
+      "evidence": ["docs/evidence/SC-004D/2026-11-28.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-004E",
+      "phase": 0,
+      "title": "Rebuild and validate a separate SQLCipher candidate with the verified toolchain",
+      "status": "ready",
+      "task_type": "implementation",
+      "parent_id": "SC-004",
+      "depends_on": ["SC-000", "SC-004B", "SC-004D"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-004.md",
+      "scope": ["Use the verified source-built Perl in the native rebuild recipe, and produce a new candidate in an isolated output directory."],
+      "acceptance": ["The recipe rejects unreviewed toolchains and leaves the reviewed DLL intact. The exact new candidate passes the encrypted canary and has a recorded build identity."],
+      "validation": ["Run the full OpenSSL and SQLCipher build, inspect the loaded versions and candidate hash, check wrong/no-key rejection, FTS and artifact scans, and verify the original DLL hash."],
+      "owned_areas": ["tools/build-sqlcipher.ps1", "docs/evidence/SC-004E/"],
+      "out_of_scope": ["Production binary promotion, installer and clean Windows verification."],
+      "prerequisites": ["SC-004D verified Perl toolchain, pinned vendor sources and the SC-004A candidate canary."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [1, 3], "acceptance": [1, 3], "validation": [2]},
+      "evidence": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-004C",
       "phase": 0,
       "title": "Verify encrypted durability and clean-environment loading",
@@ -1292,7 +1338,6 @@
         ],
       "follow_ups": [
           "When a disposable clean Windows x64 PC or VM is available, follow docs/evidence/SC-004C/clean-environment.md to repeat native identity, key, FTS, artifact-scan and durability checks with the exact reviewed binary. The test can run on another machine.",
-          "Before a native rebuild, select and verify a patched Windows Perl toolchain addressing CVE-2026-15534 and update the disabled recipe; revalidate each distinct rebuilt binary.",
           "Verify the clean test's DLL directory is protected, and retain the exact-binary, distribution-notice, installed-directory and exclusive startup-provider checks on SC-006A/B before application wiring."
       ],
         "blockers": [

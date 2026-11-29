@@ -6,7 +6,8 @@ All downloads and outputs remain under ignored artifacts/sqlcipher-native.
 
 Rebuilds are currently disabled: the pinned Perl 5.44.0 is affected by
 CVE-2026-15534 and this recipe cannot verify the required upstream patches.
-Re-enable only after selecting and verifying a patched Windows toolchain.
+SC-004D covers the replacement toolchain. SC-004E must integrate it and
+write the new candidate separately before enabling this recipe.
 
 -ReuseLibcrypto is a diagnostic shortcut for an already reviewed build. It
 requires the expected static library SHA-256 and does not prove a clean build.
@@ -24,7 +25,7 @@ $ErrorActionPreference = 'Stop'
 
 # A self-reported Perl version does not establish that both security fixes are
 # present. Fail before downloading, extracting, compiling or replacing a DLL.
-throw 'Native rebuild disabled: select and verify a patched Perl toolchain for CVE-2026-15534, then update this recipe.'
+throw 'Native rebuild disabled pending SC-004E. See docs/tasks/SC-004.md for toolchain and candidate validation.'
 
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $nativeRoot = Join-Path $repoRoot 'artifacts\sqlcipher-native'
