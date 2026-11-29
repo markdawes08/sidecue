@@ -21,13 +21,39 @@ public sealed class OverlayCaptureExclusionProbeTests(ITestOutputHelper output)
     [ScreenshotNativeProbeFact]
     public Task DirectWindowCaptureOfProtectedDetails() => ProbeSurfaceAsync(details: true);
 
-    private Task ProbeSurfaceAsync(bool details) => ScreenshotNativeProbeTests.RunOnStaAsync(async (owner, token) =>
+    [ScreenshotNativeProbeFact]
+    public Task DirectWindowCaptureOfRecreatedOverlay() => ProbeSurfaceAsync(details: false, recreate: true);
+
+    [ScreenshotNativeProbeFact]
+    public Task DirectWindowCaptureOfRecreatedDetails() => ProbeSurfaceAsync(details: true, recreate: true);
+
+    private Task ProbeSurfaceAsync(bool details, bool recreate = false) => ScreenshotNativeProbeTests.RunOnStaAsync(async (owner, token) =>
     {
         var ownerWindow = Assert.IsAssignableFrom<Window>(HwndSource.FromHwnd(owner)?.RootVisual);
         var native = new Win32WindowAffinityApi();
         var exclusion = new WindowCaptureExclusion(native);
         using var host = new OverlayHost(ownerWindow, exclusion);
-        Window window = details ? host.ShowDetails() : host.Show();
+        Func<Window> show = details ? host.ShowDetails : host.Show;
+        Window window = show();
+        if (recreate)
+        {
+            Window original = window;
+            nint oldHandle = new WindowInteropHelper(original).Handle;
+            var oldSource = Assert.IsType<HwndSource>(PresentationSource.FromVisual(original));
+            Assert.True(original.IsVisible);
+            AssertAffinity(oldHandle, WindowCaptureExclusion.ExcludeFromCapture);
+            Assert.True(native.SetDisplayAffinity(oldHandle, 0).Succeeded);
+            AssertAffinity(oldHandle, 0);
+
+            host.Close();
+            Assert.True(oldSource.IsDisposed);
+            Assert.Null(host.CurrentWindow);
+            Assert.Null(host.DetailsWindow);
+            window = show();
+            Assert.NotSame(original, window);
+            output.WriteLine("Original source disposed at affinity 0. Replacement HWND value reused: {0}.",
+                new WindowInteropHelper(window).Handle == oldHandle);
+        }
         nint handle = new WindowInteropHelper(window).Handle;
         Assert.True(window.IsVisible);
         AssertAffinity(handle, WindowCaptureExclusion.ExcludeFromCapture);
@@ -41,12 +67,16 @@ public sealed class OverlayCaptureExclusionProbeTests(ITestOutputHelper output)
         window.UpdateLayout();
         await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
 
-        Assert.True(native.SetDisplayAffinity(handle, 0).Succeeded);
-        AssertAffinity(handle, 0);
-        var before = await CaptureAsync(handle, "control before", token);
-        Assert.Equal(Contents.BothLandmarks, before.Pixels);
-
-        Assert.Equal(CaptureExclusionStatus.ApiAccepted, exclusion.Apply(handle).Status);
+        Observation? before = null;
+        if (!recreate)
+        {
+            Assert.True(native.SetDisplayAffinity(handle, 0).Succeeded);
+            AssertAffinity(handle, 0);
+            before = await CaptureAsync(handle, "control before", token);
+            Assert.Equal(Contents.BothLandmarks, before.Pixels);
+            Assert.Equal(CaptureExclusionStatus.ApiAccepted, exclusion.Apply(handle).Status);
+        }
+        // Exercise the replacement's startup affinity before the probe changes it.
         AssertAffinity(handle, WindowCaptureExclusion.ExcludeFromCapture);
         var protectedResult = await CaptureAsync(handle, "protected", token);
 
@@ -58,18 +88,19 @@ public sealed class OverlayCaptureExclusionProbeTests(ITestOutputHelper output)
         Assert.True(native.SetDisplayAffinity(handle, 0).Succeeded);
         AssertAffinity(handle, 0);
         var after = await CaptureAsync(handle, "control after", token);
-        Assert.Equal(before, after);
+        Assert.Equal(Contents.BothLandmarks, after.Pixels);
+        if (before is not null) { Assert.Equal(before, after); }
 
         // The timeout alone is inconclusive. This path also required a verified
         // frame after releasing exclusion in the still-running native session.
         if (protectedResult.Failure == ScreenshotCaptureFailure.TimedOut) { return; }
         if (protectedResult.Pixels == Contents.Black)
         {
-            Assert.Equal((before.Width, before.Height), (protectedResult.Width, protectedResult.Height));
+            Assert.Equal((after.Width, after.Height), (protectedResult.Width, protectedResult.Height));
             return;
         }
 
-        // These results identify a refusal of this exact target between successful controls.
+        // These results identify a refusal of the same target verified by the positive control.
         // Other COM errors, timeouts and frame acquisition failures remain inconclusive.
         const int accessDenied = unchecked((int)0x80070005);
         const int invalidArgument = unchecked((int)0x80070057);

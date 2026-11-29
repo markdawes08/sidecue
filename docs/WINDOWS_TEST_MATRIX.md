@@ -33,9 +33,9 @@ For every row, exercise these Sidecue surfaces: main overlay, command bar, dashb
 | CAP-07 | Google Meet in Edge | Application window | Home and Pro; same browser version recorded; all relevant surfaces | not-run |
 | CAP-08 | Google Meet in Edge | Entire monitor | Home and Pro; all surfaces; monitor movement and sharing restart | not-run |
 | CAP-09 | Supported browser meeting | Browser tab | Record the actual capture behavior and audio mode; do not infer results from window share | not-run |
-| CAP-10 | Direct local capture API probe | Window and monitor | API return/error, DWM/window style, each owned top-level HWND, recreate after UI changes | Partial. Overlay and details window tested on Home 25H2. |
+| CAP-10 | Direct local capture API probe | Window and monitor | API return/error, DWM/window style, each owned top-level HWND, recreate after UI changes | Window cases passed on Home 25H2, including recreation. Monitor cases pending. |
 
-[SC-002A](evidence/SC-002A/2026-11-06.md) covers affinity readback and HWND lifecycle. [SC-002I](evidence/SC-002I/2026-11-28.md) directly captured the overlay and details window by HWND. Each session delivered its first frame after exclusion was lifted. Monitor capture and direct capture after window recreation remain on SC-002C. Teams, Zoom and Meet require their own receiving-client observations.
+On this host, capture sessions targeting the overlay and details by HWND delivered their first frame after exclusion was lifted. The same observation held after closing and recreating both windows. Whole-monitor capture remains on SC-002C. Teams, Zoom and Meet require their own receiving-client observations. [Affinity and window lifecycle](evidence/SC-002A/2026-11-06.md) · [First creation](evidence/SC-002I/2026-11-28.md) · [Recreated windows](evidence/SC-002K/2026-11-29.md)
 
 Each required variant needs its own evidence record. A row passes only when its required variants pass for the declared support set. Any untested capture path remains untested. A software/client/driver update that changes capture behavior requires rerunning affected rows. The public behavior is exclusion from verified supported capture paths, not universal undetectability or removal from Task Manager.
 

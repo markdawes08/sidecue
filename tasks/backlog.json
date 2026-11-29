@@ -305,6 +305,7 @@
         "SC-002H",
         "SC-002I",
         "SC-002J",
+        "SC-002K",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -562,6 +563,28 @@
       "owner": null
     },
     {
+      "id": "SC-002K",
+      "phase": 0,
+      "title": "Verify direct window capture after the overlay and details are recreated",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002I"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": ["Exercise the CAP-10 exact-window path for the overlay and details after closing and reopening their production windows on the same host."],
+      "acceptance": ["Confirm disposal of the old window and creation of the replacement. Observe the replacement's startup affinity and protected capture before the probe changes that affinity. Capture its synthetic landmarks after lifting exclusion."],
+      "validation": ["Run the two opt-in recreated-window cases with bounded Windows Graphics Capture observations and retain metadata only. Treat a timeout alone as inconclusive."],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-002K/"],
+      "out_of_scope": ["Whole-monitor capture, mixed-DPI movement, physical keyboard interaction and external receiving-client verification."],
+      "prerequisites": ["The SC-002I exact-window fixture, interactive Windows desktop, active SDR display and pinned Windows Desktop runtime."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 3], "acceptance": [], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002K/2026-11-29.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -573,7 +596,8 @@
         "SC-002B",
         "SC-002G",
         "SC-002H",
-        "SC-002J"
+        "SC-002J",
+        "SC-002K"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-002.md",
@@ -620,7 +644,7 @@
         "With two active monitors at different scaling settings, move the overlay and details between displays, disconnect one and verify readable placement on the remaining monitor. SC-002J covers synthetic off-screen recovery on one display.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
         "Exercise supported auxiliary and suppressed popup behavior and repeat the relevant hide checks across the required monitor cases.",
-        "Complete the remaining CAP-10 direct capture variants on a synthetic desktop, including monitor capture of both surfaces and checks after window recreation."
+        "Complete CAP-10 whole-monitor capture on a controlled synthetic desktop with both surfaces, including after they are recreated. SC-002I and SC-002K cover the exact-window cases."
       ],
       "blockers": [
         "Only one active monitor at 150% scaling is available; the owner cannot connect a second mixed-DPI display now."
