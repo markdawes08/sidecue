@@ -5,7 +5,6 @@ namespace Sidecue.Windows.Windowing;
 public sealed class Win32WindowStyleApi : IWindowStyleApi
 {
     private const int ExtendedStyleIndex = -20;
-    private const uint RefreshFlags = 0x0001 | 0x0002 | 0x0004 | 0x0010 | 0x0020 | 0x0200;
 
     public WindowStyleReadResult ReadExtendedStyle(nint window)
     {
@@ -25,9 +24,8 @@ public sealed class Win32WindowStyleApi : IWindowStyleApi
 
     public WindowOperationResult RefreshWithoutActivation(nint window)
     {
-        // NOSIZE | NOMOVE | NOZORDER | NOACTIVATE | FRAMECHANGED | NOOWNERZORDER.
-        var succeeded = NativeMethods.SetWindowPos(window, 0, 0, 0, 0, 0, RefreshFlags) != 0;
-        return new(succeeded, succeeded ? 0 : Marshal.GetLastWin32Error());
+        const uint refreshStyleInPlace = 0x0002 | 0x0020; // NOMOVE | FRAMECHANGED
+        return WindowPlacement.SetPositionWithoutActivation(window, 0, 0, refreshStyleInPlace);
     }
 
     private static class NativeMethods
@@ -40,9 +38,5 @@ public sealed class Win32WindowStyleApi : IWindowStyleApi
         [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
         [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
         internal static extern nint SetWindowLongPtrW(nint window, int index, nint value);
-
-        [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
-        [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-        internal static extern int SetWindowPos(nint window, nint insertAfter, int x, int y, int width, int height, uint flags);
     }
 }

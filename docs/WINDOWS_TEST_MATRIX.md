@@ -63,7 +63,7 @@ Each required variant needs its own evidence record. A row passes only when its 
 | WIN-01 | Stream an answer while typing in the meeting client | Overlay does not steal focus; entering Sidecue text input is explicit | not-run |
 | WIN-02 | Register a conflicting shortcut and hold a registered key | Conflict is explained; no unintended repeat flood; rebinding works | not-run |
 | WIN-03 | Keyboard-only navigation and screen-reader pass | Core capture, Ask, pause, hide, end, settings, and evidence are operable and named | not-run |
-| WIN-04 | Move overlay across 100/150/200 percent scaling and unplug a monitor | Readable bounds and placement survive; off-screen window recovers to a valid display | not-run |
+| WIN-04 | Move overlay across 100/150/200 percent scaling and unplug a monitor | Readable bounds and placement survive; off-screen window recovers to a valid display | Physical run pending. [Single-display recovery check](evidence/SC-002J/2026-11-29.md) |
 | WIN-05 | Choose between equal-resolution monitors | Selected native identity controls capture; no dimension-based or first-monitor substitution | not-run |
 | WIN-06 | Select a screenshot target, cancel, confirm, resize, and close target | Only the confirmed valid request sends pixels; preview is exact; resource use returns to baseline | not-run |
 | WIN-07 | Exercise SDR and HDR display modes, then simulate device loss | SDR produces a usable preview. In the SDR-only prototype, an active HDR or Advanced Color display produces a visible unsupported-mode message and no preview. Device loss is visible and releases the attempt without stale frames. | not-run |

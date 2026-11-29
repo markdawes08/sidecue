@@ -32,7 +32,7 @@ public sealed partial class OverlayWindow : Window
     {
         Dispatcher.VerifyAccess();
         EnsureMode(OverlayMode.Display);
-        if (ViewModel.ActivationResult is { Succeeded: true }) { Show(); }
+        if (ViewModel.ActivationResult is { Succeeded: true }) { _policy.Show(); }
     }
 
     public void ShowInteractive()
@@ -40,7 +40,7 @@ public sealed partial class OverlayWindow : Window
         Dispatcher.VerifyAccess();
         EnsureMode(OverlayMode.Interactive);
         if (ViewModel.ActivationResult is not { Succeeded: true }) { return; }
-        Show();
+        _policy.Show();
         // Only this deliberate entry point asks Windows for foreground focus.
         if (Activate()) { PrototypeInput.Focus(); }
         else { ViewModel.ReportActivationDenied(); }

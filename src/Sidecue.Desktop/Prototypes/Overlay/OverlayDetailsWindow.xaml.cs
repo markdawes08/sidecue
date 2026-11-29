@@ -33,7 +33,7 @@ public sealed partial class OverlayDetailsWindow : Window
         Dispatcher.VerifyAccess();
         new WindowInteropHelper(this).EnsureHandle();
         ViewModel.SetActivationResult(OverlayMode.Display, _policy.SetInteractive(false));
-        if (ViewModel.ActivationResult is { Succeeded: true }) { Show(); }
+        if (ViewModel.ActivationResult is { Succeeded: true }) { _policy.Show(); }
         else { RequestHide(); }
     }
 

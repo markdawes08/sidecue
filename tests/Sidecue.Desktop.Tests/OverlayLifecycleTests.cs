@@ -11,7 +11,7 @@ using Xunit;
 
 namespace Sidecue.Desktop.Tests;
 
-public sealed class OverlayLifecycleTests
+public sealed partial class OverlayLifecycleTests
 {
     [Theory]
     [InlineData(CaptureExclusionStatus.ApiAccepted, CaptureExclusionReason.None, null,

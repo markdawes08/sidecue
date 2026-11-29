@@ -304,6 +304,7 @@
         "SC-002G",
         "SC-002H",
         "SC-002I",
+        "SC-002J",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -539,6 +540,28 @@
       "owner": null
     },
     {
+      "id": "SC-002J",
+      "phase": 0,
+      "title": "Recover an off-screen overlay or details window",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002B"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": ["Recover a fully off-screen overlay or details window on show and when the visible window receives a display change."],
+      "acceptance": ["Restore the existing HWND to the nearest monitor work area without activation. Keep on-screen positions, window size, display mode and exclusion policy intact."],
+      "validation": ["Exercise show and display-change recovery on real test-owned HWNDs placed outside the desktop. Check work-area bounds, identity and a visible-position control."],
+      "owned_areas": ["src/Sidecue.Windows/Windowing/", "src/Sidecue.Desktop/Prototypes/Overlay/", "tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-002J/"],
+      "out_of_scope": ["Saved layouts, physical mixed-DPI movement, monitor unplug, keyboard and receiving-client checks."],
+      "prerequisites": ["Implemented overlay and details surfaces, a Windows desktop with one active monitor, and the pinned SDK."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [3], "acceptance": [], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002J/2026-11-29.md"],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -549,7 +572,8 @@
         "SC-000",
         "SC-002B",
         "SC-002G",
-        "SC-002H"
+        "SC-002H",
+        "SC-002J"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-002.md",
@@ -593,7 +617,7 @@
         "docs/evidence/SC-002H/2026-11-27.md"
       ],
       "follow_ups": [
-        "Obtain two active monitors at different scaling settings and verify movement, placement and the required monitor cases.",
+        "With two active monitors at different scaling settings, move the overlay and details between displays, disconnect one and verify readable placement on the remaining monitor. SC-002J covers synthetic off-screen recovery on one display.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
         "Exercise supported auxiliary and suppressed popup behavior and repeat the relevant hide checks across the required monitor cases.",
         "Complete the remaining CAP-10 direct capture variants on a synthetic desktop, including monitor capture of both surfaces and checks after window recreation."
