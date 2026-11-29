@@ -1578,6 +1578,7 @@
         "SC-005E",
         "SC-005F",
         "SC-005G",
+        "SC-005H",
         "SC-005C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -1878,6 +1879,28 @@
       "owner": null
     },
     {
+      "id": "SC-005H",
+      "phase": 0,
+      "title": "Verify real window selection and screenshot approval on one display",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-005",
+      "depends_on": ["SC-000", "SC-002B", "SC-005B", "SC-005E"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-005.md",
+      "scope": ["Select a synthetic window in the real Windows picker through the production screenshot flow on an SDR desktop. Exercise both preview decisions."],
+      "acceptance": ["The preview contains the synthetic target's known pixel landmarks and dimensions. Cancel returns the shell to its canceled state. Include returns the shell to its local included state. Both actions close the preview and allow another request."],
+      "validation": ["Run the normal screenshot button, system picker and preview as an ordinary user, with fresh synthetic content and metadata-only observations."],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-005H/", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Equal-resolution monitors, resize, target closure, HDR, device loss and temporary-file inspection remain in SC-005C. Request-bound uploads belong to SC-023."],
+      "prerequisites": ["One interactive SDR display, the implemented picker and preview, a synthetic target and the pinned Windows Desktop runtime."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 2], "acceptance": [1, 2], "validation": [1]},
+      "evidence": ["docs/evidence/SC-005H/2026-11-29.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-005C",
       "phase": 0,
       "title": "Verify physical screenshot selection and cancellation",
@@ -1891,7 +1914,8 @@
         "SC-005B",
         "SC-005E",
         "SC-005F",
-        "SC-005G"
+        "SC-005G",
+        "SC-005H"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-005.md",
@@ -1935,10 +1959,11 @@
       "evidence": [
         "docs/evidence/SC-005B/2026-11-27.md",
         "docs/evidence/SC-005E/2026-11-27.md",
-        "docs/evidence/SC-005G/2026-11-27.md"
+        "docs/evidence/SC-005G/2026-11-27.md",
+        "docs/evidence/SC-005H/2026-11-29.md"
       ],
       "follow_ups": [
-        "Run WIN-05 through WIN-07 with the required display setup. Record exact target identity, resize and closure, SDR preview and HDR rejection, visible device loss, and temporary/cache inspection.",
+        "Use the SC-005H single-window approval evidence when running WIN-05 through WIN-07 with the required display setup. Check equal-resolution display identity, resize, target closure, HDR rejection, visible device loss, resource baseline, and temporary/cache behavior.",
         "During the physical picker cases, record how normal shell close behaves with the picker open. SC-005G observed that the shell stayed open until picker dismissal. If a supported close path exits the owner while the picker is active, check whether the same picker remains and record the result."
       ],
       "blockers": [
