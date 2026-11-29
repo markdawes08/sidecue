@@ -1264,7 +1264,7 @@
       "id": "SC-004E",
       "phase": 0,
       "title": "Rebuild and validate a separate SQLCipher candidate with the verified toolchain",
-      "status": "ready",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-004",
       "depends_on": ["SC-000", "SC-004B", "SC-004D"],
@@ -1278,7 +1278,7 @@
       "prerequisites": ["SC-004D verified Perl toolchain, pinned vendor sources and the SC-004A candidate canary."],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {"scope": [1, 3], "acceptance": [1, 3], "validation": [2]},
-      "evidence": [],
+      "evidence": ["docs/evidence/SC-004E/2026-11-28.md"],
       "blockers": [],
       "owner": null
     },
@@ -1849,7 +1849,7 @@
         "evidence": [],
         "follow_ups": [
           "Include SQLCipher and OpenSSL notices and verify the exact installed DLL and its directory are protected from untrusted modification; source-tree ACLs do not prove package security.",
-          "If a native rebuild is needed, select and verify a Windows Perl toolchain patched for CVE-2026-15534, update the disabled recipe, and review and test the exact resulting DLL."
+          "Select and verify the exact DLL to package. SC-004E has a separate locally tested candidate; if selected, review its build record and update the loader pin with the affected storage checks. For a further rebuild, use the SC-004E recipe and run the canary on its exact output."
         ],
         "blockers": [],
       "owner": null

@@ -39,7 +39,9 @@ The infrastructure adapter pins the reviewed DLL's SHA-256 and validates its loa
 
 The reviewed DLL was built using MSYS2 Perl 5.44.0-3, which is affected by CVE-2026-15534. Perl runs during the build. Sidecue does not distribute it. The original build record and candidate identity are preserved. [CPAN advisory](https://lists.security.metacpan.org/cve-announce/msg/42536248/)
 
-SC-004D selects upstream Perl 5.45.5 specifically as a Windows build tool. This development release includes both fixes named in the advisory. The workspace helper pins the publisher's archive SHA-256 and uses MSVC 14.51.36231 and Windows SDK 10.0.28000.0. Perl's licensing terms allow the Artistic License or GPL version 1 or later. SC-004E owns integration into the disabled SQLCipher recipe and testing of a separately built candidate. [Build helper](../tools/build-perl.ps1) · [Upstream license terms](https://github.com/Perl/perl5/blob/f379964d53a5355bbdeaef06e2aa686dcec30648/README) · [Toolchain evidence](evidence/SC-004D/2026-11-28.md)
+SC-004D selects upstream Perl 5.45.5 specifically as a Windows build tool. This development release includes both fixes named in the advisory. The workspace helper pins the publisher's archive SHA-256 and uses MSVC 14.51.36231 and Windows SDK 10.0.28000.0. Perl's licensing terms allow the Artistic License or GPL version 1 or later. [Build helper](../tools/build-perl.ps1) · [Upstream license terms](https://github.com/Perl/perl5/blob/f379964d53a5355bbdeaef06e2aa686dcec30648/README) · [Toolchain evidence](evidence/SC-004D/2026-11-28.md)
+
+The SQLCipher rebuild recipe invokes that helper for each candidate, compiles a fresh static OpenSSL crypto library, and links it into a separate DLL. The candidate manifest pins its hash and the expected runtime versions for the encrypted canary. The application loader still pins the SC-004A binary. [Build instructions](DEVELOPMENT.md) · [SC-004E rebuild record](evidence/SC-004E/2026-11-28.md)
 
 ## CI inputs
 

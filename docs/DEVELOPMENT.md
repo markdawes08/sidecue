@@ -65,7 +65,14 @@ try {
 }
 ```
 
-The SQLCipher canary needs the reviewed native DLL under `artifacts/sqlcipher-native/sqlcipher.dll`. To build a candidate from the pinned sources, use Windows x64, MSVC 14.51.36231, Windows SDK 10.0.28000.0 and native Windows Perl 5.44.0, then run `powershell -NoProfile -File tools/build-sqlcipher.ps1 -PerlExecutable <absolute-perl-path>`. The recipe verifies source hashes and writes generated files under `artifacts/`; it may take several minutes. The checked-in canary manifest identifies the DLL tested for SC-004A. A rebuild may have a different hash: review its source, build information and dependencies, create a separate manifest for that exact binary, and rerun the canary with `-ManifestPath <absolute-manifest-path>`. Do not overwrite the tested evidence or treat a new hash as already approved. See [SC-004A evidence](evidence/SC-004A/2026-11-08.md) for the tested commands, license requirements and limitations.
+By default the SQLCipher canary uses the original DLL in `artifacts/sqlcipher-native/sqlcipher.dll` and the SC-004A manifest. To build and test a separate candidate, run these commands from the repository root in 64-bit Windows PowerShell with MSVC 14.51.36231 and Windows SDK 10.0.28000.0 installed.
+
+```powershell
+$candidate = & .\tools\build-sqlcipher.ps1
+& .\tools\probe-sqlcipher.ps1 -NativePath $candidate.NativePath -ManifestPath $candidate.ManifestPath
+```
+
+The recipe checks the source archive hashes and builds Perl, OpenSSL and SQLCipher in fresh directories under `artifacts/`. To use a local copy of the pinned CPAN archive, pass `-PerlSourceArchive <path>`. The returned `BuildRoot` contains the native build log, build information and candidate manifest. Production binary selection and packaging have separate acceptance checks. [Original binary and licensing](evidence/SC-004A/2026-11-08.md) · [Candidate rebuild evidence](evidence/SC-004E/2026-11-28.md)
 
 ## Project boundaries
 
