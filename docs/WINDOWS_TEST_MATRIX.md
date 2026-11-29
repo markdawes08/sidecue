@@ -47,7 +47,7 @@ Each required variant needs its own evidence record. A row passes only when its 
 | AUD-02 | Two remote speakers overlap and one repeats an earlier sentence | Remote speaker IDs remain anonymous unless assigned; genuine repetition is retained | not-run |
 | AUD-03 | Speakerphone playback leaks into microphone | Echo/duplicate behavior is measured and attributed honestly; no false named-speaker certainty | not-run |
 | AUD-04 | Unplug and reconnect USB headset during listening | Stream invalidation is visible, replacement has a new epoch, and missing interval is recorded | not-run |
-| AUD-05 | Switch default playback and microphone devices | Device choice behavior matches settings; session persists; no silent fallback to an unintended source | not-run |
+| AUD-05 | Switch default playback and microphone devices | Device choice behavior matches settings; session persists; no silent fallback to an unintended source | Partial, failed. Playback recovered after switching and restoring in both runs. The microphone failed in one run and restarted in the other. Both sources stopped cleanly in the stationary control. The default microphone switch is pending. [Playback evidence](evidence/SC-003F/2026-11-29.md) |
 | AUD-06 | Switch Bluetooth profile or reconnect Bluetooth device | Format/endpoint changes recover or visibly fail; memory and queues remain bounded | not-run |
 | AUD-07 | Pause listening while answer and document indexing are active | Audio acquisition/upload stops at a recorded cutoff; other activity is shown separately | not-run |
 | AUD-08 | Disconnect network, restore it, then inject provider duplicate events | Bounded backlog, explicit gaps, new connection epoch, and no duplicate finalized segments | not-run |

@@ -1,0 +1,151 @@
+{
+  "RecordedUtc": "2026-11-29T08:23:37.8734693+00:00",
+  "DurationSeconds": 20,
+  "OperatingSystem": "Microsoft Windows 10.0.26200",
+  "Runtime": ".NET 10.0.14",
+  "Microphone": {
+    "Source": "Microphone",
+    "ValidIdentity": true,
+    "ValidTimeline": true,
+    "OmittedEpochEvents": 0,
+    "TerminalState": "Failed",
+    "TerminalError": "Unknown",
+    "Epochs": [
+      {
+        "EpochNumber": 0,
+        "Frames": 197,
+        "Samples": 311200,
+        "Bytes": 622400,
+        "EstimatedFrames": 197,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 196,
+        "EarliestStartMicroseconds": 405805,
+        "LatestEndMicroseconds": 20057130,
+        "StatusEvents": 9,
+        "Failures": 1,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 6,
+            "ReportedDurationMicroseconds": 201325
+          },
+          "DeviceUnavailable:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 2029164
+          },
+          "CaptureFailure:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 22086087
+          }
+        },
+        "RawConsumedFormats": {
+          "48000Hz:2ch:FloatingPoint32": {
+            "Frames": 1947,
+            "Samples": 934560,
+            "DurationMicroseconds": 19470000
+          }
+        }
+      }
+    ]
+  },
+  "Loopback": {
+    "Source": "RemotePlayback",
+    "ValidIdentity": true,
+    "ValidTimeline": true,
+    "OmittedEpochEvents": 0,
+    "TerminalState": "Stopped",
+    "TerminalError": null,
+    "Epochs": [
+      {
+        "EpochNumber": 0,
+        "Frames": 53,
+        "Samples": 84640,
+        "Bytes": 169280,
+        "EstimatedFrames": 53,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 52,
+        "EarliestStartMicroseconds": 37600,
+        "LatestEndMicroseconds": 5327600,
+        "StatusEvents": 4,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 2,
+            "ReportedDurationMicroseconds": 0
+          },
+          "DeviceUnavailable:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 455089
+          }
+        },
+        "RawConsumedFormats": {
+          "44100Hz:2ch:FloatingPoint32": {
+            "Frames": 529,
+            "Samples": 233289,
+            "DurationMicroseconds": 5290000
+          }
+        }
+      },
+      {
+        "EpochNumber": 1,
+        "Frames": 56,
+        "Samples": 89600,
+        "Bytes": 179200,
+        "EstimatedFrames": 56,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 55,
+        "EarliestStartMicroseconds": 5782689,
+        "LatestEndMicroseconds": 11382689,
+        "StatusEvents": 4,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 2,
+            "ReportedDurationMicroseconds": 0
+          },
+          "DeviceUnavailable:Unknown": {
+            "Count": 1,
+            "ReportedDurationMicroseconds": 131946
+          }
+        },
+        "RawConsumedFormats": {
+          "48000Hz:2ch:FloatingPoint32": {
+            "Frames": 560,
+            "Samples": 268800,
+            "DurationMicroseconds": 5600000
+          }
+        }
+      },
+      {
+        "EpochNumber": 2,
+        "Frames": 86,
+        "Samples": 136800,
+        "Bytes": 273600,
+        "EstimatedFrames": 86,
+        "ValidFormat": true,
+        "OrderedSequences": true,
+        "LastSequence": 85,
+        "EarliestStartMicroseconds": 11514635,
+        "LatestEndMicroseconds": 20064635,
+        "StatusEvents": 4,
+        "Failures": 0,
+        "Gaps": {
+          "CaptureDiscontinuity:Unknown": {
+            "Count": 2,
+            "ReportedDurationMicroseconds": 0
+          }
+        },
+        "RawConsumedFormats": {
+          "44100Hz:2ch:FloatingPoint32": {
+            "Frames": 855,
+            "Samples": 377055,
+            "DurationMicroseconds": 8550000
+          }
+        }
+      }
+    ]
+  },
+  "FailureType": null
+}
