@@ -8,6 +8,43 @@ import subprocess
 import time
 
 
+def check_raw_lifetimes(name, source, final_epoch):
+    events = source.get("RawLifetime")
+    if not isinstance(events, list) or not events:
+        raise ValueError(f"{name} has no raw lifetime evidence. Use the probe that records native stop and disposal.")
+
+    by_epoch = {}
+    for event in events:
+        if not isinstance(event, dict) or type(event.get("Epoch")) is not int or event["Epoch"] < 0:
+            raise ValueError(f"{name} has an invalid raw lifetime record.")
+        by_epoch.setdefault(event["Epoch"], []).append(event)
+
+    for epoch in source["Epochs"]:
+        if (epoch["Frames"] or epoch.get("RawConsumedFormats")) and epoch["EpochNumber"] not in by_epoch:
+            raise ValueError(f"{name} epoch {epoch['EpochNumber']} has frames without a raw lifetime.")
+
+    for number, records in by_epoch.items():
+        stream = f"{name} raw epoch {number}"
+        if number > final_epoch or (name == "Microphone" and number != final_epoch):
+            raise ValueError(f"{stream} was unexpected for this switch.")
+        if [event.get("Stage") for event in records] != ["Opened", "StopRequested", "StopCompleted", "Disposed"]:
+            raise ValueError(f"{stream} lacks an ordered open, stop request, stop completion and disposal.")
+        _, requested, completed, disposed = records
+        reasons = ("End",) if number == final_epoch else ("Recovery", "Pause")
+        reason = requested.get("Reason")
+        if reason not in reasons or completed.get("Reason") != reason:
+            raise ValueError(f"{stream} did not complete the expected stop ({' or '.join(reasons)}).")
+
+        # A switched-away playback endpoint can already be unavailable when released.
+        allowed = [("Stopped", None)]
+        if number != final_epoch:
+            allowed.append(("Failed", "DeviceUnavailable"))
+        for event in (completed, disposed):
+            terminal = (event.get("RawTerminalState"), event.get("RawTerminalError", "Missing"))
+            if terminal not in allowed:
+                raise ValueError(f"{stream} recorded {terminal} at {event['Stage']}.")
+
+
 def check_report(report):
     for name, label in (("Microphone", "Microphone"), ("Loopback", "RemotePlayback")):
         source = report[name]
@@ -27,6 +64,7 @@ def check_report(report):
             if (outgoing["Gaps"].get("DeviceUnavailable:Unknown", {}).get("Count", 0) < 1
                     or incoming["EarliestStartMicroseconds"] < outgoing["LatestEndMicroseconds"]):
                 raise ValueError(f"{name} did not record the expected gap between epochs.")
+        check_raw_lifetimes(name, source, epochs[-1]["EpochNumber"])
     mic = report["Microphone"]["Epochs"][0]
     playback = [epoch for epoch in report["Loopback"]["Epochs"] if epoch["Frames"]]
     if (mic["EarliestStartMicroseconds"] >= playback[0]["LatestEndMicroseconds"]
