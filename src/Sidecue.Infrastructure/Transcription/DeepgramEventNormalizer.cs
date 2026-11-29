@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Numerics;
@@ -401,27 +402,31 @@ public sealed class DeepgramEventNormalizer
     private static decimal RequiredNumber(JsonElement obj, string field)
     {
         JsonElement value = Required(obj, field);
-        if (value.ValueKind != JsonValueKind.Number) throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
-        string raw = value.GetRawText();
-        if (raw.Length > 128) throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
+        if (value.ValueKind != JsonValueKind.Number || !TryGetExactDecimal(value.GetRawText(), value, out var number))
+            throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
+        return number;
+    }
+
+    private static bool TryGetExactDecimal(string raw, JsonElement value, out decimal number)
+    {
+        number = 0;
+        if (raw.Length > 128) return false;
         int exponentIndex = raw.IndexOfAny(['e', 'E']);
         string mantissa = exponentIndex < 0 ? raw : raw[..exponentIndex];
         int exponent = 0;
         if (exponentIndex >= 0 && !int.TryParse(raw.AsSpan(exponentIndex + 1), NumberStyles.AllowLeadingSign,
-            CultureInfo.InvariantCulture, out exponent)) throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
+            CultureInfo.InvariantCulture, out exponent)) return false;
         int point = mantissa.IndexOf('.');
         int fractionalDigits = point < 0 ? 0 : mantissa.Length - point - 1;
         string digits = mantissa.TrimStart('-').Replace(".", "", StringComparison.Ordinal).TrimStart('0');
-        if (digits.Length == 0) return 0;
+        if (digits.Length == 0) return true;
         long scale = (long)fractionalDigits - exponent;
         while (digits.Length > 0 && digits[^1] == '0') { digits = digits[..^1]; scale--; }
         if (digits.Length > 29 || scale > 28 || scale < -28 ||
             !BigInteger.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out BigInteger magnitude))
-            throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
+            return false;
         if (scale < 0) magnitude *= BigInteger.Pow(10, checked((int)-scale));
-        if (magnitude > (BigInteger.One << 96) - BigInteger.One || !value.TryGetDecimal(out decimal result))
-            throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
-        return result;
+        return magnitude <= (BigInteger.One << 96) - BigInteger.One && value.TryGetDecimal(out number);
     }
     private static bool RequiredBool(JsonElement obj, string field) => Required(obj, field).ValueKind switch
     {
@@ -487,9 +492,53 @@ public sealed class DeepgramEventNormalizer
 
     private static string Fingerprint(decimal start, decimal duration, bool final, JsonElement alternative)
     {
-        // This verifies exact replay of a provider window; text alone never identifies an event.
-        string canonical = FormattableString.Invariant($"{Exact(start)}|{Exact(duration)}|{final}|{alternative.GetRawText()}");
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical)));
+        var buffer = new ArrayBufferWriter<byte>();
+        try
+        {
+            using var writer = new Utf8JsonWriter(buffer);
+            writer.WriteStartArray();
+            writer.WriteStringValue(Exact(start));
+            writer.WriteStringValue(Exact(duration));
+            writer.WriteBooleanValue(final);
+            WriteReplayValue(writer, alternative);
+            writer.WriteEndArray();
+            writer.Flush();
+            return Convert.ToHexString(SHA256.HashData(buffer.WrittenSpan));
+        }
+        finally { buffer.Clear(); }
+    }
+
+    private static void WriteReplayValue(Utf8JsonWriter writer, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in value.EnumerateObject().OrderBy(p => p.Name, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteReplayValue(writer, property.Value);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var item in value.EnumerateArray()) WriteReplayValue(writer, item);
+                writer.WriteEndArray();
+                break;
+            case JsonValueKind.String:
+                writer.WriteStringValue(value.GetString());
+                break;
+            case JsonValueKind.Number:
+                // Preserve unfamiliar numeric metadata verbatim if normalization would round it.
+                string raw = value.GetRawText();
+                string token = TryGetExactDecimal(raw, value, out var number) ? Exact(number) : raw;
+                writer.WriteRawValue(token, skipInputValidation: true);
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
     }
 
     private static string Exact(decimal value) => value.ToString("G29", CultureInfo.InvariantCulture);

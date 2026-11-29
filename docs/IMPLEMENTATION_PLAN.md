@@ -54,7 +54,7 @@ The JSON gate records carry the live state. G1 through G4 also require the prece
 | [SC-006](#sc-006) | 0 | Prove installation and data preservation | [SC-006A to SC-006C](tasks/SC-006.md) |
 | [SC-007](#sc-007) | 1 | Implement the meeting lifecycle | Standalone leaf |
 | [SC-008](#sc-008) | 1 | Persist transcript revisions and finalized segments | [SC-008A through SC-008D](tasks/SC-008.md) |
-| [SC-009](#sc-009) | 1 | Add the Deepgram streaming adapter | [SC-009A to SC-009C](tasks/SC-009.md) |
+| [SC-009](#sc-009) | 1 | Add the Deepgram streaming adapter | [SC-009A to SC-009D](tasks/SC-009.md) |
 | [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [SC-010A to SC-010C](tasks/SC-010.md) |
 | [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [SC-011A to SC-011C](tasks/SC-011.md) |
 | [SC-012](#sc-012) | 1 | Recover interrupted sessions and incomplete endings | [SC-012A to SC-012C](tasks/SC-012.md) |

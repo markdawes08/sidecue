@@ -2473,6 +2473,7 @@
       "children": [
         "SC-009A",
         "SC-009B",
+        "SC-009D",
         "SC-009C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -2592,6 +2593,28 @@
       "owner": null
     },
     {
+      "id": "SC-009D",
+      "phase": 1,
+      "title": "Preserve speech result identity across equivalent JSON encodings",
+      "status": "done",
+      "depends_on": ["SC-001", "SC-009A", "SC-009B"],
+      "requires_gates": [],
+      "task_type": "implementation",
+      "parent_id": "SC-009",
+      "instruction_file": "docs/tasks/SC-009.md",
+      "scope": ["Correct the result replay fingerprint in the Deepgram normalizer for partial and final transcript events."],
+      "acceptance": ["Reordered JSON members, whitespace and equivalent string encodings retain the original event identity, revision and sequence. Changed final content or word evidence still reports a conflict."],
+      "validation": ["Reproduce the defect at the normalizer entry point with synthetic messages, then run the focused transcription tests."],
+      "owned_areas": ["src/Sidecue.Infrastructure/Transcription/DeepgramEventNormalizer.cs", "tests/Sidecue.Infrastructure.Tests/Transcription/", "docs/evidence/SC-009D/"],
+      "out_of_scope": ["Live provider verification and changes to durable transcript identity or source epochs."],
+      "prerequisites": ["The implemented SC-009A/B adapter, synthetic fixtures and the pinned local SDK."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [2], "acceptance": [1], "validation": [1]},
+      "evidence": ["docs/evidence/SC-009D/2026-11-29.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-009C",
       "phase": 1,
       "title": "Verify the enabled speech provider with synthetic audio",
@@ -2600,7 +2623,8 @@
       "parent_id": "SC-009",
       "depends_on": [
         "SC-001",
-        "SC-009B"
+        "SC-009B",
+        "SC-009D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-009.md",

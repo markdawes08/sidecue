@@ -55,6 +55,43 @@ public sealed class DeepgramEventNormalizerTests
     }
 
     [Fact]
+    public void EquivalentResultEncodingPreservesInterimRevision()
+    {
+        var normalizer = NewNormalizer();
+        Confirm(normalizer, 0, 0);
+        var first = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(Fixture("partial_initial"))));
+        var replay = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(ReencodedInitialResult)));
+
+        Assert.Equal((first.Header, first.SegmentId, first.Revision), (replay.Header, replay.SegmentId, replay.Revision));
+    }
+
+    [Fact]
+    public void EquivalentResultEncodingPreservesFinalAfterChangedSpeakerConflicts()
+    {
+        var normalizer = NewNormalizer();
+        Confirm(normalizer, 0, 0);
+        string original = Fixture("partial_initial").Replace(""" "is_final": false""", """ "is_final": true""", StringComparison.Ordinal);
+        string equivalent = ReencodedInitialResult.Replace(""" "is_final":false""", """ "is_final":true""", StringComparison.Ordinal);
+        var first = Assert.IsType<FinalSegment>(Assert.Single(normalizer.Normalize(original)));
+        string changedSpeaker = equivalent.Replace(""" "speaker":0""", """ "speaker":1""", StringComparison.Ordinal);
+        var conflict = Assert.Throws<DeepgramProtocolException>(() => normalizer.Normalize(changedSpeaker));
+        Assert.Equal(DeepgramProtocolError.Conflict, conflict.Error);
+
+        var replay = Assert.IsType<FinalSegment>(Assert.Single(normalizer.Normalize(equivalent)));
+        Assert.Equal((first.Header, first.SegmentId, first.Revision), (replay.Header, replay.SegmentId, replay.Revision));
+    }
+
+    // Same words, speaker evidence and interval as the partial_initial wire fixture.
+    private const string ReencodedInitialResult = """
+        {"type":"Results", "is_final":false, "speech_final":false, "start":0, "duration":0.50,
+         "channel_index":[0,1], "channel":{"alternatives":[{
+           "words":[{ "speaker":0,"end":2e-1,"start":0,"word":"synthetic"},
+                    { "speaker":0,"end":0.50,"start":0.20,"word":"hello"}],
+           "transcript":"Synthetic \u0068ello"
+         }]}}
+        """;
+
+    [Fact]
     public void SpeechFinalWithoutIsFinalDoesNotPromotePartial()
     {
         var normalizer = NewNormalizer();
