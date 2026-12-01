@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][switch] $Run)
+param([Parameter(Mandatory)][switch] $Run, [switch] $InspectFiles)
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
@@ -33,7 +33,7 @@ foreach ($brush in [Windows.Media.Brushes]::RoyalBlue, [Windows.Media.Brushes]::
 $target.Content = $panels
 $results = Join-Path $root 'artifacts\test-results'
 [void][IO.Directory]::CreateDirectory($results)
-$reportName = "sc-005h-$id.trx"
+$reportName = if ($InspectFiles) { "sc-005k-$id.trx" } else { "sc-005h-$id.trx" }
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = $dotnetExecutable
 $start.Arguments = 'test tests/Sidecue.Desktop.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~ScreenshotApprovalProbeTests --logger "trx;LogFileName=' + $reportName + '" --results-directory "' + $results + '"'
@@ -41,6 +41,15 @@ $start.WorkingDirectory = $root
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.EnvironmentVariables['SIDECUE_APPROVAL_PROBE_TARGET'] = $target.Title
+if ($InspectFiles) {
+    $scratch = Join-Path $root "artifacts\sc-005k\$id"
+    [void][IO.Directory]::CreateDirectory($scratch)
+    $start.EnvironmentVariables['TMP'] = $scratch
+    $start.EnvironmentVariables['TEMP'] = $scratch
+    $start.EnvironmentVariables['SIDECUE_APPROVAL_PROBE_TEMP'] = $scratch
+} else {
+    $start.EnvironmentVariables.Remove('SIDECUE_APPROVAL_PROBE_TEMP')
+}
 $process = $null
 try {
     $target.Show()
@@ -59,6 +68,9 @@ try {
     $records = @(([xml](Get-Content -LiteralPath $report -Raw)).TestRun.Results.UnitTestResult)
     if ($records.Count -ne 1 -or $records[0].outcome -ne 'Passed' -or $records[0].testName -notlike '*ScreenshotApprovalProbeTests.*') {
         throw 'The expected approval probe did not pass.'
+    }
+    if ($InspectFiles -and $records[0].Output.StdOut -notlike '*File observation passed through shell close.*') {
+        throw 'The passing test did not record the file observation.'
     }
 } finally {
     if ($null -ne $process) {

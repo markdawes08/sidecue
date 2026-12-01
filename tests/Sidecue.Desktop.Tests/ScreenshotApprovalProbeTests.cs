@@ -25,16 +25,25 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
             Assert.True(GetClientRect(targetHandle, out var targetSize));
 
             var shell = new MainWindow { Title = "Sidecue test " + target[ScreenshotApprovalProbeFactAttribute.Prefix.Length..] };
+            string? temp = Environment.GetEnvironmentVariable("SIDECUE_APPROVAL_PROBE_TEMP");
+            using var files = temp is null ? null : ScreenshotFileObservation.Start(temp);
             try
             {
                 shell.Show();
                 await ExerciseDecisionAsync(shell, target, targetSize, include: false, token);
+                files?.AssertUnchanged();
                 await ExerciseDecisionAsync(shell, target, targetSize, include: true, token);
             }
             finally
             {
                 foreach (var preview in shell.OwnedWindows.OfType<ScreenshotPreviewWindow>().ToArray()) preview.Close();
                 shell.Close();
+            }
+            if (files is not null)
+            {
+                files.AssertUnchanged();
+                output.WriteLine("Transient write control detected. Sidecue data root initially present: {0}. " +
+                    "File observation passed through shell close.", files.DataRootExisted);
             }
         });
 
@@ -109,30 +118,54 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
             nint shellHandle = new WindowInteropHelper(shell).Handle;
             Assert.Equal(shellHandle, WindowFromPoint(click));
             Assert.True(GetCursorPos(out var original));
-            Assert.True(SetCursorPos(click.X, click.Y));
+            MoveCursor(click);
+            NativePoint? pressedAt = null;
             try
             {
-                Assert.Equal(shellHandle, WindowFromPoint(click));
-                Assert.True(GetCursorPos(out var cursor) && cursor == click);
+                await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+                Assert.True(GetCursorPos(out var at));
+                Assert.Equal(shellHandle, WindowFromPoint(at));
+                var position = button.PointFromScreen(new Point(at.X, at.Y));
+                Assert.True(button.InputHitTest(position) is not null, "The pointer missed the capture button.");
+                pressedAt = at;
                 var inputs = new[] { new MouseInput { Flags = 2 }, new MouseInput { Flags = 4 } };
                 Assert.Equal(2u, SendInput(2, inputs, Marshal.SizeOf<MouseInput>()));
                 while (button.IsEnabled) await Task.Delay(30, token);
             }
             finally
             {
-                if (GetCursorPos(out var current) && current == click) SetCursorPos(original.X, original.Y);
+                if (GetCursorPos(out var current) && current == pressedAt) MoveCursor(original);
             }
         }
         finally { shell.Topmost = false; }
     }
 
+    private static void MoveCursor(NativePoint point)
+    {
+        const int virtualLeft = 76, virtualTop = 77, virtualWidth = 78, virtualHeight = 79;
+        // Absolute input addresses the entire virtual desktop in 65,536 steps per axis.
+        // Aim at the middle of the physical pixel, including monitors left of the primary.
+        static int Normalize(int coordinate, int origin, int extent) =>
+            checked((int)(((long)(coordinate - origin) * 65536 + 32768) / extent));
+        var move = new MouseInput
+        {
+            X = Normalize(point.X, GetSystemMetrics(virtualLeft), GetSystemMetrics(virtualWidth)),
+            Y = Normalize(point.Y, GetSystemMetrics(virtualTop), GetSystemMetrics(virtualHeight)),
+            Flags = 0x8000 | 0x4000 | 0x0001 // ABSOLUTE | VIRTUALDESK | MOVE
+        };
+        uint sent = SendInput(1, [move], Marshal.SizeOf<MouseInput>());
+        Assert.True(sent == 1, $"Windows did not accept pointer movement (error {Marshal.GetLastWin32Error()}).");
+    }
+
     [StructLayout(LayoutKind.Sequential)]
     private readonly record struct NativePoint(int X, int Y);
 
-    // INPUT_MOUSE in the x64 desktop test host. The input has no movement or wheel data.
+    // INPUT_MOUSE in the x64 desktop test host.
     [StructLayout(LayoutKind.Explicit, Size = 40)]
     private struct MouseInput
     {
+        [FieldOffset(8)] public int X;
+        [FieldOffset(12)] public int Y;
         [FieldOffset(20)] public uint Flags;
     }
 
@@ -146,9 +179,9 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
-    private static extern bool SetCursorPos(int x, int y);
+    private static extern int GetSystemMetrics(int index);
 
-    [DllImport("user32.dll", ExactSpelling = true)]
+    [DllImport("user32.dll", ExactSpelling = true, SetLastError = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     private static extern uint SendInput(uint count, [In] MouseInput[] inputs, int size);
 
