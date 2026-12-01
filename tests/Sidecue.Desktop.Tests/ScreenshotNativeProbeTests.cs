@@ -13,7 +13,7 @@ using Xunit;
 
 namespace Sidecue.Desktop.Tests;
 
-public sealed class ScreenshotNativeProbeTests
+public sealed class ScreenshotNativeProbeTests(ITestOutputHelper output)
 {
     private static readonly Guid CaptureItemInteropId = new("3628E81B-3CAC-4C60-B7F4-23CE0E0C3356");
     private static readonly Guid CaptureItemId = new("79C3F95B-31F7-4EC2-A464-632EF5D30760");
@@ -24,8 +24,7 @@ public sealed class ScreenshotNativeProbeTests
     public Task CapturesOnlyTheSyntheticWindow() => RunOnStaAsync(async (handle, cancellationToken) =>
     {
         // Request exactly the test's own HWND. No desktop or user window is a capture candidate.
-        Marshal.ThrowExceptionForHR(TryCreateItemForWindow(handle, out GraphicsCaptureItem? result));
-        GraphicsCaptureItem item = Assert.IsType<GraphicsCaptureItem>(result);
+        GraphicsCaptureItem item = SelectWindow(handle);
         var size = item.Size;
         using OwnedScreenshotFrame frame = await WindowsGraphicsCaptureFrame.CaptureAsync(item, cancellationToken);
 
@@ -37,6 +36,63 @@ public sealed class ScreenshotNativeProbeTests
         AssertPixel(frame, frame.Width / 4, frame.Height / 2, Brushes.RoyalBlue.Color);
         AssertPixel(frame, frame.Width * 3 / 4, frame.Height / 2, Brushes.Goldenrod.Color);
     });
+
+    [ScreenshotNativeProbeFact]
+    public Task SelectedWindowResizeRequiresFreshCapture() => RunOnStaAsync(async (handle, cancellationToken) =>
+    {
+        Window window = Assert.IsType<Window>(HwndSource.FromHwnd(handle)?.RootVisual);
+        GraphicsCaptureItem item = SelectWindow(handle);
+        var original = item.Size;
+        using IScreenshotCaptureRun run = await Task.Run(() => WindowsGraphicsCaptureFrame.Open(item), cancellationToken);
+
+        // The pool has the original dimensions. Change the target before starting its frame stream.
+        window.Width *= 1.5;
+        window.Height *= 1.5;
+        window.UpdateLayout();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        Marshal.ThrowExceptionForHR(DwmFlush());
+        await AssertCaptureFailureAsync(run, ScreenshotCaptureFailure.SizeChanged, cancellationToken);
+
+        GraphicsCaptureItem resized = SelectWindow(handle);
+        var size = resized.Size;
+        Assert.True(size.Width > original.Width && size.Height > original.Height);
+        using OwnedScreenshotFrame frame = await WindowsGraphicsCaptureFrame.CaptureAsync(resized, cancellationToken);
+        Assert.Equal(size.Width, frame.Width);
+        Assert.Equal(size.Height, frame.Height);
+        AssertPixel(frame, frame.Width / 4, frame.Height / 2, Brushes.RoyalBlue.Color);
+        AssertPixel(frame, frame.Width * 3 / 4, frame.Height / 2, Brushes.Goldenrod.Color);
+        output.WriteLine($"Resize {original.Width}x{original.Height} to {frame.Width}x{frame.Height}: " +
+            "SizeChanged, then fresh capture with both colors.");
+    });
+
+    [ScreenshotNativeProbeFact]
+    public Task SelectedWindowClosureRejectsCapture() => RunOnStaAsync(async (handle, cancellationToken) =>
+    {
+        Window window = Assert.IsType<Window>(HwndSource.FromHwnd(handle)?.RootVisual);
+        GraphicsCaptureItem item = SelectWindow(handle);
+        using IScreenshotCaptureRun run = await Task.Run(() => WindowsGraphicsCaptureFrame.Open(item), cancellationToken);
+
+        window.Close();
+        await AssertCaptureFailureAsync(run, ScreenshotCaptureFailure.TargetClosed, cancellationToken);
+        output.WriteLine("Closed the selected window after acquisition. The capture attempt returned TargetClosed.");
+    });
+
+    private static async Task AssertCaptureFailureAsync(IScreenshotCaptureRun run, ScreenshotCaptureFailure expected,
+        CancellationToken cancellationToken)
+    {
+        ScreenshotCaptureException error = await Assert.ThrowsAsync<ScreenshotCaptureException>(async () =>
+        {
+            using OwnedScreenshotFrame unexpected = await Task.Run(() => ScreenshotCaptureAttempt.RunAsync(() => run,
+                WindowsDisplayColor.GetActiveMode, TimeSpan.FromSeconds(5), cancellationToken), cancellationToken);
+        });
+        Assert.Equal(expected, error.Reason);
+    }
+
+    private static GraphicsCaptureItem SelectWindow(nint handle)
+    {
+        Marshal.ThrowExceptionForHR(TryCreateItemForWindow(handle, out GraphicsCaptureItem? result));
+        return Assert.IsType<GraphicsCaptureItem>(result);
+    }
 
     [ScreenshotNativeProbeFact]
     public Task OpensAndCancelsTheWindowsPicker()
@@ -177,7 +233,10 @@ public sealed class ScreenshotNativeProbeTests
                     }
                     finally
                     {
-                        window.Close();
+                        if (new WindowInteropHelper(window).Handle != 0)
+                        {
+                            window.Close();
+                        }
                     }
                     completion.TrySetResult();
                 }
@@ -220,6 +279,10 @@ public sealed class ScreenshotNativeProbeTests
             ShowActivated = true,
         };
     }
+
+    [DllImport("dwmapi.dll", ExactSpelling = true)]
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+    private static extern int DwmFlush();
 
     [DllImport("user32.dll", ExactSpelling = true)]
     [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]

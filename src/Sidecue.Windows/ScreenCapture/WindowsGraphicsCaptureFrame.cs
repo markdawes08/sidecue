@@ -13,8 +13,10 @@ internal static class WindowsGraphicsCaptureFrame
     private static readonly TimeSpan CaptureTimeout = TimeSpan.FromSeconds(5);
 
     internal static Task<OwnedScreenshotFrame> CaptureAsync(GraphicsCaptureItem item, CancellationToken cancellationToken) =>
-        Task.Run(() => ScreenshotCaptureAttempt.RunAsync(() => CaptureRun.Open(item), WindowsDisplayColor.GetActiveMode,
+        Task.Run(() => ScreenshotCaptureAttempt.RunAsync(() => Open(item), WindowsDisplayColor.GetActiveMode,
             CaptureTimeout, cancellationToken), cancellationToken);
+
+    internal static IScreenshotCaptureRun Open(GraphicsCaptureItem item) => CaptureRun.Open(item);
 
     private sealed class CaptureRun(GraphicsCaptureItem item) : IScreenshotCaptureRun
     {
