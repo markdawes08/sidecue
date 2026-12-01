@@ -38,14 +38,16 @@ def source(label, spans):
             "TerminalState": "Stopped", "TerminalError": None, "Epochs": epochs, "RawLifetime": events}
 
 
-def synthetic_report():
+def synthetic_report(switched_source="Loopback"):
+    steady = [(100_000, 9_000_000, True)]
+    changing = [
+        (200_000, 2_000_000, True), (2_100_000, 2_400_000, False),
+        (3_000_000, 5_000_000, True), (6_000_000, 8_500_000, True),
+    ]
     return {
         "FailureType": None,
-        "Microphone": source("Microphone", [(100_000, 9_000_000, True)]),
-        "Loopback": source("RemotePlayback", [
-            (200_000, 2_000_000, True), (2_100_000, 2_400_000, False),
-            (3_000_000, 5_000_000, True), (6_000_000, 8_500_000, True),
-        ]),
+        "Microphone": source("Microphone", changing if switched_source == "Microphone" else steady),
+        "Loopback": source("RemotePlayback", changing if switched_source == "Loopback" else steady),
     }
 
 
@@ -63,6 +65,20 @@ class OutputSelectionTests(unittest.TestCase):
 
 
 class SwitchReportTests(unittest.TestCase):
+    def test_microphone_switch_requires_transition_gaps_and_stationary_playback(self):
+        report = synthetic_report("Microphone")
+        check_report(report, "Microphone")
+        with self.assertRaises(ValueError):
+            check_report(report, "Unknown")
+        report["Microphone"]["Epochs"][2]["Gaps"].clear()
+        with self.assertRaises(ValueError):
+            check_report(report, "Microphone")
+
+        report = synthetic_report("Microphone")
+        report["Loopback"] = synthetic_report()["Loopback"]
+        with self.assertRaises(ValueError):
+            check_report(report, "Microphone")
+
     def test_released_streams_pass_including_frame_free_recovery(self):
         report = synthetic_report()
         for event in report["Loopback"]["RawLifetime"]:

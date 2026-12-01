@@ -925,6 +925,7 @@
         "SC-003H",
         "SC-003G",
         "SC-003F",
+        "SC-003I",
         "SC-003D"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -1174,7 +1175,7 @@
       "acceptance": ["An unaffected microphone keeps delivering in one epoch across a playback-only switch and finishes cleanly. Genuine device loss or an unresponsive backend remains explicit and cleanup stays bounded."],
       "validation": ["Use the SC-003F failed reports and stationary control. Add a focused regression for the diagnosed cause, run the affected audio checks and verify the change on the two-output development PC."],
       "owned_areas": ["src/Sidecue.Windows/Audio/", "src/Sidecue.Desktop/Prototypes/Audio/", "tests/Sidecue.Windows.Tests/Audio/", "docs/evidence/SC-003G/"],
-      "out_of_scope": ["Headset, physical timing and microphone default switching remain on SC-003D."],
+      "out_of_scope": ["SC-003I owns default microphone switching. SC-003D retains the headset and physical timing checks."],
       "prerequisites": ["SC-003F failing evidence, the local two-output fixture and an active microphone."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
@@ -1196,11 +1197,33 @@
       "acceptance": ["Loopback reports the transition gaps and delivers frames in new epochs. The microphone keeps its identity and epoch, both sources stop cleanly, and original endpoint defaults are restored and verified."],
       "validation": ["Read back the Windows defaults at each switch. Apply the SC-003H checker to the per-epoch frames, gaps, identity, timeline and native stop and disposal records."],
       "owned_areas": ["docs/evidence/SC-003F/"],
-      "out_of_scope": ["Microphone changes, headset unplug, acoustic timing and the full AUD-05 matrix row remain on SC-003D."],
+      "out_of_scope": ["SC-003I owns default microphone switching. SC-003D retains headset unplug, acoustic timing and the combined AUD-05 assessment."],
       "prerequisites": ["Interactive Windows with two active render endpoints, a working microphone and the metadata-only recovery probe."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
       "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md", "docs/evidence/SC-003F/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
+      "id": "SC-003I",
+      "phase": 0,
+      "title": "Verify microphone recovery across a real default input switch",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-003",
+      "depends_on": ["SC-001", "SC-003C", "SC-003E", "SC-003F"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-003.md",
+      "scope": ["Switch the Windows default microphone and restore it during one physical two-source capture with synthetic playback and metadata-only observations."],
+      "acceptance": ["The microphone delivers frames in a new epoch after each change and reports the transition gaps. Playback keeps its original epoch across both changes. Both sources retain identity and timeline, release their streams, and Windows restores the original roles."],
+      "validation": ["Check the Windows render and capture defaults before switching, after switching and after restoration. Validate the fresh aggregate report and retain per-epoch counts, timing, gaps and raw lifetime evidence."],
+      "owned_areas": ["docs/evidence/SC-003I/", "docs/evidence/SC-003F/switch-playback.py", "docs/evidence/SC-003H/test_switch_report.py", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Physical USB removal, the headset meeting, acoustic timing and combined matrix assessment remain on SC-003D."],
+      "prerequisites": ["Two active Windows capture endpoints, a working playback output and the metadata-only recovery probe."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
+      "evidence": ["docs/evidence/SC-003I/2026-12-01.md"],
       "blockers": [],
       "owner": "codex-root"
     },
@@ -1215,12 +1238,13 @@
         "SC-001",
         "SC-003C",
         "SC-003E",
-        "SC-003F"
+        "SC-003F",
+        "SC-003I"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-003.md",
       "scope": [
-        "Run a synthetic headset meeting with separate microphone and playback, remove/reconnect USB and change the default microphone. Assess the combined device changes with SC-003F playback evidence.",
+        "Run a synthetic headset meeting with separate microphone and playback and remove/reconnect USB. Assess the combined device changes with SC-003I microphone and SC-003F playback evidence.",
         "Record only source/epoch/timing/gap and queue measurements, not raw meeting audio."
       ],
       "acceptance": [
@@ -1239,7 +1263,7 @@
         "No untested headset/device support claims or broad release audio matrix; corrective defects receive bounded follow-up work."
       ],
       "prerequisites": [
-        "SC-003A-C, SC-003E and SC-003F complete; interactive Windows, USB headset, alternate microphone and synthetic remote playback."
+        "SC-003A-C, SC-003E, SC-003F and SC-003I complete; interactive Windows, USB headset, synthetic remote playback and a controlled timing reference."
       ],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {
@@ -1261,13 +1285,14 @@
         "docs/evidence/SC-003B/2026-11-06.md",
         "docs/evidence/SC-003D/2026-11-07-preflight.md",
         "docs/evidence/SC-003E/2026-11-07.md",
-        "docs/evidence/SC-003F/2026-12-01.md"
+        "docs/evidence/SC-003F/2026-12-01.md",
+        "docs/evidence/SC-003I/2026-12-01.md"
       ],
       "follow_ups": [
         "Investigate loopback QPC timestamps that appeared ahead of callback time using a controlled physical timing reference; retain uncertainty unless the mapping is supported by evidence.",
         "Measure normalized loopback gap frequency and impact during physical capture scenarios, using the SC-003E local baseline for comparison.",
         "Run the synthetic headset meeting and USB headset unplug/reconnect test, recording stream epochs, gaps and resource release.",
-        "Verify the default microphone change and restore the original settings. SC-003F covers the default playback switch."
+        "Use the SC-003I microphone and SC-003F playback switch evidence when assessing AUD-05 alongside the headset and timing cases."
       ],
       "blockers": [
         "Two Realtek capture endpoints were active on December 1. The physical USB headset removal/reconnect and controlled timing reference are still outstanding."
