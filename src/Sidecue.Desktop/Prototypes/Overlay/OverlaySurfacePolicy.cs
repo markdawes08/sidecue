@@ -12,6 +12,7 @@ internal sealed class OverlaySurfacePolicy(
     Window window, IWindowCaptureExclusion exclusion, IWindowActivationPolicy activation) : IDisposable
 {
     private HwndSource? _source;
+    private nint _handle;
     private DispatcherOperation? _placementCheck;
     private bool _interactive;
 
@@ -26,20 +27,26 @@ internal sealed class OverlaySurfacePolicy(
 
     internal CaptureExclusionResult Initialize()
     {
-        var handle = new WindowInteropHelper(window).Handle;
-        _source = HwndSource.FromHwnd(handle);
+        _handle = new WindowInteropHelper(window).Handle;
+        _source = HwndSource.FromHwnd(_handle);
         _source?.AddHook(WindowMessage);
         window.ContextMenuOpening += OnContextMenuOpening;
         // A new WPF Window always reapplies affinity, even if Windows recycles a handle.
-        return exclusion.Apply(handle);
+        return exclusion.Apply(_handle);
     }
 
     internal WindowOperationResult SetInteractive(bool interactive)
     {
         // The message guard remains non-activating if the native operation fails.
         _interactive = false;
-        var result = activation.Apply(new WindowInteropHelper(window).Handle, interactive);
-        if (result.Succeeded) { _interactive = interactive; }
+        var guard = DisplayWindowActivationGuard.Protect(_handle);
+        if (!guard.Succeeded) { return guard; }
+        var result = activation.Apply(_handle, interactive);
+        if (result.Succeeded && interactive)
+        {
+            DisplayWindowActivationGuard.Release(_handle);
+            _interactive = true;
+        }
         return result;
     }
 
@@ -65,6 +72,8 @@ internal sealed class OverlaySurfacePolicy(
         _placementCheck = null;
         _source?.RemoveHook(WindowMessage);
         _source = null;
+        DisplayWindowActivationGuard.Release(_handle);
+        _handle = 0;
         window.ContextMenuOpening -= OnContextMenuOpening;
         GC.SuppressFinalize(this);
     }
@@ -83,11 +92,17 @@ internal sealed class OverlaySurfacePolicy(
     private nint WindowMessage(nint hwnd, int message, nint wParam, nint lParam, ref bool handled)
     {
         const int DisplayChange = 0x007E;
+        const int NonClientDestroy = 0x0082;
         const int MouseActivate = 0x0021;
         const int NoActivate = 3;
         const int SystemCommand = 0x0112;
         const int MouseMenu = 0xF090;
         const int KeyMenu = 0xF100;
+        if (message == NonClientDestroy)
+        {
+            DisplayWindowActivationGuard.Release(hwnd);
+            _handle = 0;
+        }
         if (message == DisplayChange && window.IsVisible && _placementCheck is null)
         {
             // Let WPF process the layout change before reading the final HWND bounds.

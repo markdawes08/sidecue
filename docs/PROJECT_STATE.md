@@ -1,6 +1,6 @@
 # Current project context
 
-Updated November 29, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
+Updated December 1, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
 
 Sidecue currently has a minimal WPF shell, an overlay prototype, separate Windows microphone and playback capture adapters, a session lifecycle coordinator, and a synthetic contract replay. Audio, providers and persistence are not connected to the shell or lifecycle. Overlay screen sharing and physical audio behavior are not fully verified.
 
@@ -28,7 +28,7 @@ SC-014A adds immutable profile versions and explicit selection to the encrypted 
 
 The single-display overlay checks verified foreground retention, deliberate text input and Hide on both windows. SC-002L fixed a child tooltip that could open outside the overlay policy. After the fix, neither the overlay text block nor the details hyperlink opened a tooltip, and the ordinary window still did. All 11 affected lifecycle tests passed. SC-002C retains physical input and mixed-DPI auxiliary-window checks. [Foreground evidence](evidence/SC-002G/2026-11-27.md) · [Input and Hide](evidence/SC-002H/2026-11-27.md) · [Tooltip regression](evidence/SC-002L/2026-11-29.md)
 
-SC-002M completed the CAP-10 whole-monitor check on Home 25H2. Before and after recreation, monitor frames showed the backdrop at both protected window positions. Lifting exclusion exposed both window markers. SC-002I/K cover direct window capture and SC-002J handles off-screen placement. The next overlay block is SC-002C for physical input, mixed-DPI movement and display unplug. Teams, Zoom and Meet observations remain on SC-002D through SC-002F. [Monitor capture](evidence/SC-002M/2026-11-29.md) · [Window capture](evidence/SC-002K/2026-11-29.md) · [Placement](evidence/SC-002J/2026-11-29.md)
+SC-002N enabled per-monitor DPI and fixed both display-only windows taking focus during WPF's DPI resize. The actual app passed the 100% to 150% round trip for both windows, Hide and explicit text entry. The next overlay block is SC-002C for physical keyboard and drag checks, 200% scaling, readability and unplug. SC-002M and SC-002K cover earlier local capture observations. Teams, Zoom and Meet still need receiving-client checks on SC-002D through SC-002F. [Mixed-DPI fix](evidence/SC-002N/2026-12-01.md) · [Monitor capture](evidence/SC-002M/2026-11-29.md) · [Window capture](evidence/SC-002K/2026-11-29.md)
 
 SC-005I verified that resizing or closing a selected window before frame delivery returned the corresponding error and no pixels on one SDR display. A fresh capture after resize matched the new 720 × 405 dimensions and both color samples. SC-005H covers the picker, preview and local Cancel/Include flow. Programmatic cancellation can leave the system picker visible. The next screenshot block is SC-005C after full SC-002, with the remaining display cases, resource baseline and temporary-file inspection. [Resize and closure](evidence/SC-005I/2026-11-29.md) · [Selection and approval](evidence/SC-005H/2026-11-29.md) · [Picker cancellation](evidence/SC-005F/2026-11-27.md) · [Shell close](evidence/SC-005G/2026-11-27.md)
 

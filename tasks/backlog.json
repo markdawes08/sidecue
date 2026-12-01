@@ -308,6 +308,7 @@
         "SC-002K",
         "SC-002L",
         "SC-002M",
+        "SC-002N",
         "SC-002C",
         "SC-002D",
         "SC-002E",
@@ -631,6 +632,28 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-002N",
+      "phase": 0,
+      "title": "Keep the overlay and details correctly sized across mixed-DPI monitors",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-002",
+      "depends_on": ["SC-000", "SC-002B", "SC-002J", "SC-002M"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-002.md",
+      "scope": ["Exercise mixed-DPI movement in the real desktop executable and correct any local DPI configuration or placement issue demonstrated by that path."],
+      "acceptance": ["Moving the overlay and details between two available scales and back preserves their intended logical sizes, visible work-area placement and native exclusion policy. Hide removes both surfaces."],
+      "validation": ["Run an ordinary-user probe against the real shell on mixed-DPI monitors. Record expected and observed native window DPI and bounds for both surfaces at each stop, focus and Hide outcomes."],
+      "owned_areas": ["src/Sidecue.Desktop/", "src/Sidecue.Windows/Windowing/", "docs/evidence/SC-002N/", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Physical input, unplug, additional scale configurations, and meeting-client observations remain on SC-002C through SC-002F."],
+      "prerequisites": ["An interactive Windows 11 console with two active monitors at different effective DPI values and the local Release app."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [2, 3], "acceptance": [2, 3], "validation": [2]},
+      "evidence": ["docs/evidence/SC-002N/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-002C",
       "phase": 0,
       "title": "Verify local overlay focus and monitor behavior",
@@ -645,7 +668,8 @@
         "SC-002J",
         "SC-002K",
         "SC-002L",
-        "SC-002M"
+        "SC-002M",
+        "SC-002N"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-002.md",
@@ -686,15 +710,16 @@
       },
       "evidence": [
         "docs/evidence/SC-002C/2026-11-06-preflight.md",
-        "docs/evidence/SC-002H/2026-11-27.md"
+        "docs/evidence/SC-002H/2026-11-27.md",
+        "docs/evidence/SC-002N/2026-12-01.md"
       ],
       "follow_ups": [
-        "With two active monitors at different scaling settings, move the overlay and details between displays, disconnect one and verify readable placement on the remaining monitor. SC-002J covers synthetic off-screen recovery on one display.",
+        "Use SC-002N for the measured 100% to 150% round trip. With an operator, drag by both move grips, check readability including 200% scaling, disconnect the occupied display and verify that the overlay and details remain reachable on a remaining monitor.",
         "Verify physical text entry and keyboard shortcuts, including held-key behavior.",
         "Exercise supported auxiliary surfaces, context menus, physical tooltip interactions and Hide across the required monitor cases. SC-002L covers WPF service-triggered child tooltips on one display."
       ],
       "blockers": [
-        "Only one active monitor at 150% scaling is available; the owner cannot connect a second mixed-DPI display now."
+        "Three displays are active at 100% and 150%. Physical keyboard and unplug observations need an operator, and no active display is at 200%."
       ],
       "owner": null
     },
@@ -1992,7 +2017,7 @@
         "During the physical picker cases, record how normal shell close behaves with the picker open. SC-005G observed that the shell stayed open until picker dismissal. If a supported close path exits the owner while the picker is active, check whether the same picker remains and record the result."
       ],
       "blockers": [
-        "Full SC-002 evidence and the physical display setup for this task are pending. Only one active display is available on the development PC."
+        "Full SC-002 verification is pending. Two 1920x1080 displays were available on December 1 for the equal-resolution picker case."
       ],
       "owner": null
     },
