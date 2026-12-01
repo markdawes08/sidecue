@@ -6,7 +6,9 @@ import unittest
 
 
 driver = Path(__file__).resolve().parents[1] / "SC-003F" / "switch-playback.py"
-check_report = runpy.run_path(str(driver))["check_report"]
+fixture = runpy.run_path(str(driver))
+check_report = fixture["check_report"]
+select_alternate = fixture["select_alternate"]
 
 
 def source(label, spans):
@@ -45,6 +47,19 @@ def synthetic_report():
             (3_000_000, 5_000_000, True), (6_000_000, 8_500_000, True),
         ]),
     }
+
+
+class OutputSelectionTests(unittest.TestCase):
+    def test_automatic_pair_and_explicit_alternate(self):
+        original = ("a", "a", "a")
+        self.assertEqual(select_alternate({"a": None, "b": None}, original, None), "b")
+        active = {"a": "Headphones", "b": "Display", "c": "Speakers"}
+        self.assertEqual(select_alternate(active, original, "Display"), "b")
+        for requested in (None, "Headphones", "Disconnected", "display"):
+            with self.subTest(requested=requested), self.assertRaises(ValueError):
+                select_alternate(active, original, requested)
+        with self.assertRaises(ValueError):
+            select_alternate({**active, "c": "Display"}, original, "Display")
 
 
 class SwitchReportTests(unittest.TestCase):

@@ -72,13 +72,31 @@ def check_report(report):
         raise ValueError("Microphone output did not span both playback changes.")
 
 
+def select_alternate(active, original, requested):
+    if len(set(original)) != 1 or original[0] not in active:
+        raise ValueError("This fixture requires one common active render default.")
+    if requested is None:
+        if len(active) != 2:
+            raise ValueError("Automatic selection requires two active outputs. Use --alternate-output for a named target.")
+        return next(endpoint for endpoint in active if endpoint != original[0])
+
+    matches = [endpoint for endpoint, name in active.items() if name == requested]
+    if not requested.strip() or len(matches) != 1 or matches[0] == original[0]:
+        raise ValueError("The alternate name must match exactly one active output other than the current default.")
+    return matches[0]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--switch-playback", action="store_true")
     mode.add_argument("--check-report", type=Path, help="Check saved probe metadata without opening audio devices.")
+    parser.add_argument("--alternate-output", metavar="NAME",
+                        help="Select the alternate active render endpoint by exact Windows friendly name.")
     args = parser.parse_args()
     if args.check_report:
+        if args.alternate_output is not None:
+            parser.error("--alternate-output requires --switch-playback.")
         check_report(json.loads(args.check_report.read_text(encoding="utf-8-sig")))
         return
 
@@ -96,10 +114,11 @@ def main():
     original = defaults(render)
     microphones = defaults(capture)
     outputs = enumerator.EnumAudioEndpoints(render.value, DEVICE_STATE.ACTIVE.value)
-    active = {outputs.Item(i).GetId() for i in range(outputs.GetCount())}
-    if len(active) != 2 or len(set(original)) != 1 or original[0] not in active:
-        raise RuntimeError("This fixture requires two active outputs and one common original default.")
-    alternate, = active - {original[0]}
+    active = {}
+    for i in range(outputs.GetCount()):
+        output = outputs.Item(i)
+        active[output.GetId()] = AudioUtilities.CreateDevice(output).FriendlyName if args.alternate_output is not None else None
+    alternate = select_alternate(active, original, args.alternate_output)
 
     def report(label):
         ids = defaults(render)

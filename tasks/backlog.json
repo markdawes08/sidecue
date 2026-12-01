@@ -1164,7 +1164,7 @@
       "id": "SC-003G",
       "phase": 0,
       "title": "Resolve microphone capture failures during playback-only device changes",
-      "status": "blocked",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-003",
       "depends_on": ["SC-001", "SC-003C", "SC-003E"],
@@ -1178,16 +1178,15 @@
       "prerequisites": ["SC-003F failing evidence, the local two-output fixture and an active microphone."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
-      "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-11-29.md"],
-      "blockers": ["The Windows audio engine crashed during the two-output fixture. The normal-processing trace confirmed genuine microphone stream invalidation. Two raw-mode trials timed out during native microphone shutdown."],
-      "follow_ups": ["When the audio driver/effects configuration changes or an independent two-output Windows fixture is available, run the SC-003F switch on the retained build. Record Windows audio-engine events and require both source lifetimes to end cleanly, the microphone to remain in one epoch and the original defaults to be restored. Any workstation-wide driver or effects changes are for the owner to arrange when convenient."],
-      "owner": null
+      "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
     },
     {
       "id": "SC-003F",
       "phase": 0,
       "title": "Verify capture recovery across a real default playback switch",
-      "status": "blocked",
+      "status": "ready",
       "task_type": "verification",
       "parent_id": "SC-003",
       "depends_on": ["SC-001", "SC-003C", "SC-003E", "SC-003G", "SC-003H"],
@@ -1201,9 +1200,9 @@
       "prerequisites": ["Interactive Windows with two active render endpoints, a working microphone and the metadata-only recovery probe."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
-      "evidence": ["docs/evidence/SC-003F/2026-11-29.md"],
-      "blockers": ["Playback recovered on both runs. Microphone capture failed at shutdown in the first and reopened after a reported 5.096-second gap in the second."],
-      "follow_ups": ["After SC-003G, assess the corrected build's two-output run against all SC-003F checks. Reuse its native report if it covers the whole scenario."],
+      "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md"],
+      "blockers": [],
+      "follow_ups": ["Assess the saved December 1 wired switch and restore against SC-003F acceptance. Use the role readbacks and the SC-003H checker on docs/evidence/SC-003G/wired-playback-switch.json. Repeat hardware capture only if evidence is missing."],
       "owner": null
     },
     {
@@ -1271,7 +1270,7 @@
         "Verify the default microphone change and restore the original settings. SC-003F covers the default playback switch."
       ],
       "blockers": [
-        "No USB headset with microphone is currently connected; the owner cannot connect one now. A second microphone and controlled physical timing reference are also not established."
+        "Two Realtek capture endpoints were active on December 1. The physical USB headset removal/reconnect and controlled timing reference are still outstanding."
       ],
       "owner": null
     },
@@ -6627,7 +6626,8 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": ["docs/evidence/SC-003G/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md"],
+      "follow_ups": ["Revisit the failed Windows Home Bluetooth-speaker to built-in-output switch on a changed audio driver/effects configuration or an independent fixture. Check microphone epoch, OS audio-engine events and native release before claiming that route. The wired headphones/monitor run passed separately. Workstation-wide driver or effects changes are for the owner to arrange."],
       "blockers": [],
       "owner": null
     },
