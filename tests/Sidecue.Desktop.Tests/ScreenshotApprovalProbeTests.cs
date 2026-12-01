@@ -87,7 +87,7 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
             include ? "Include" : "Cancel", bitmap.PixelWidth, bitmap.PixelHeight, status.Text);
     }
 
-    private static void AssertMarker(BitmapSource bitmap, int x, Color expected)
+    internal static void AssertMarker(BitmapSource bitmap, int x, Color expected)
     {
         var pixel = new byte[4];
         bitmap.CopyPixels(new Int32Rect(x, bitmap.PixelHeight / 2, 1, 1), pixel, 4, 0);

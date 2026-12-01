@@ -1605,6 +1605,7 @@
         "SC-005G",
         "SC-005H",
         "SC-005I",
+        "SC-005J",
         "SC-005C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -1949,6 +1950,28 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-005J",
+      "phase": 0,
+      "title": "Verify selected monitor identity through preview on equal-resolution displays",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-005",
+      "depends_on": ["SC-000", "SC-002B", "SC-002M", "SC-005B", "SC-005H"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-005.md",
+      "scope": ["Use the selected-item capture path and real screenshot preview for two distinct physical monitors of equal resolution on an isolated synthetic desktop."],
+      "acceptance": ["Each monitor's native capture item produces the expected dimensions and only its own color landmarks at the sampled preview positions. Both previews can be dismissed."],
+      "validation": ["Run a bounded ordinary-user native probe with distinct full-screen fixtures, verify the active test desktop around capture, and confirm the original desktop is restored."],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-005J/", "docs/evidence/SC-002M/run-monitor-probe.py", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Choosing the monitor in the system picker and the integrated physical screenshot matrix remain on SC-005C. Request-bound uploads belong to SC-023."],
+      "prerequisites": ["Two active equal-resolution SDR monitors, an ordinary interactive account and the temporary-desktop launcher."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 2, 3], "acceptance": [1], "validation": [1]},
+      "evidence": ["docs/evidence/SC-005J/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-005C",
       "phase": 0,
       "title": "Verify physical screenshot selection and cancellation",
@@ -1964,7 +1987,8 @@
         "SC-005F",
         "SC-005G",
         "SC-005H",
-        "SC-005I"
+        "SC-005I",
+        "SC-005J"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-005.md",
@@ -1987,7 +2011,7 @@
         "No remote vision-provider test or claim about display configurations not exercised."
       ],
       "prerequisites": [
-        "All SC-005 single-display prerequisites through SC-005I and full SC-002 verification complete; interactive Windows, synthetic targets, multiple same-resolution displays and any HDR setup included in the claim."
+        "SC-005J and the single-display prerequisites through SC-005I complete, along with full SC-002 verification. Use interactive Windows, synthetic targets, multiple same-resolution displays and any HDR setup included in the claim."
       ],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {
@@ -2010,10 +2034,11 @@
         "docs/evidence/SC-005E/2026-11-27.md",
         "docs/evidence/SC-005G/2026-11-27.md",
         "docs/evidence/SC-005H/2026-11-29.md",
-        "docs/evidence/SC-005I/2026-11-29.md"
+        "docs/evidence/SC-005I/2026-11-29.md",
+        "docs/evidence/SC-005J/2026-12-01.md"
       ],
       "follow_ups": [
-        "Use SC-005H for single-window approval and SC-005I for resize and closure before frame delivery on one SDR display. Run WIN-05 through WIN-07 for the outstanding display cases, including equal-resolution display identity, resize and closure across the declared configurations, HDR rejection, visible device loss, resource baseline and temporary/cache behavior.",
+        "For WIN-05, choose each equal-resolution display in the actual system picker and verify its preview against a different synthetic image on each monitor. SC-005J verified the path from a supplied native item to the preview. SC-005H and SC-005I cover single-window approval, resize and closure. The remaining WIN-06 and WIN-07 checks include resize and closure across the declared configurations, HDR rejection, visible device loss, resource baseline and temporary/cache behavior.",
         "During the physical picker cases, record how normal shell close behaves with the picker open. SC-005G observed that the shell stayed open until picker dismissal. If a supported close path exits the owner while the picker is active, check whether the same picker remains and record the result."
       ],
       "blockers": [

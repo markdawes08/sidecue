@@ -1,4 +1,4 @@
-"""Run the SC-002M monitor probe on a temporary Windows input desktop."""
+"""Run a native monitor probe on a temporary Windows input desktop."""
 
 import argparse
 from contextlib import ExitStack
@@ -139,17 +139,27 @@ def run_tests(root, command, name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--run", action="store_true", required=True, help="temporarily activate the synthetic desktop")
-    parser.parse_args()
-    print(f"Launcher token elevated={is_elevated()}", flush=True)
+    parser.add_argument("--case", choices=("overlay", "equal-resolution"), default="overlay")
+    args = parser.parse_args()
+    elevated = is_elevated()
+    print(f"Launcher token elevated={elevated}", flush=True)
     root = Path(__file__).resolve().parents[3]
     dotnet = root / "artifacts/dotnet/dotnet.exe"
     if not dotnet.is_file():
         raise RuntimeError("The repository's pinned .NET SDK is required.")
     results = root / "artifacts/test-results"
-    report = results / "sc-002m-monitor.trx"
+    if args.case == "equal-resolution":
+        if elevated:
+            raise RuntimeError("Run the equal-resolution check from an ordinary interactive session.")
+        test = "EqualResolutionMonitorPreviewTests.EachSelectedMonitorShowsItsOwnPreview"
+        report = results / f"sc-005j-{uuid.uuid4().hex}.trx"
+    else:
+        test = "OverlayMonitorCaptureProbeTests.WholeMonitorCaptureOfOverlayAndDetails"
+        report = results / "sc-002m-monitor.trx"
+    test = "Sidecue.Desktop.Tests." + test
     before = report.stat().st_mtime_ns if report.exists() else None
     command = [str(dotnet), "test", "tests/Sidecue.Desktop.Tests", "-c", "Release", "--no-build", "--no-restore",
-               "--filter", "FullyQualifiedName~OverlayMonitorCaptureProbeTests", "--logger",
+               "--filter", f"FullyQualifiedName={test}", "--logger",
                f"trx;LogFileName={report.name}", "--results-directory", str(results)]
     name = "SidecueMonitorProbe-" + uuid.uuid4().hex
     with ExitStack() as handles:
@@ -180,9 +190,9 @@ def main():
         raise RuntimeError("The monitor probe did not write a fresh TRX result.")
     outcomes = ET.parse(report).findall(".//{*}UnitTestResult")
     if (len(outcomes) != 1 or outcomes[0].get("outcome") != "Passed"
-            or "WholeMonitorCaptureOfOverlayAndDetails" not in outcomes[0].get("testName", "")):
+            or outcomes[0].get("testName") != test):
         raise RuntimeError("The expected native monitor test did not pass.")
-    print("Monitor probe passed. Results in artifacts/test-results/sc-002m-monitor.trx.")
+    print(f"Monitor probe passed. Results in artifacts/test-results/{report.name}.")
     return 0
 
 
