@@ -1186,7 +1186,7 @@
       "id": "SC-003F",
       "phase": 0,
       "title": "Verify capture recovery across a real default playback switch",
-      "status": "ready",
+      "status": "done",
       "task_type": "verification",
       "parent_id": "SC-003",
       "depends_on": ["SC-001", "SC-003C", "SC-003E", "SC-003G", "SC-003H"],
@@ -1200,10 +1200,9 @@
       "prerequisites": ["Interactive Windows with two active render endpoints, a working microphone and the metadata-only recovery probe."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 3], "acceptance": [2], "validation": [2]},
-      "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md"],
+      "evidence": ["docs/evidence/SC-003F/2026-11-29.md", "docs/evidence/SC-003G/2026-12-01.md", "docs/evidence/SC-003F/2026-12-01.md"],
       "blockers": [],
-      "follow_ups": ["Assess the saved December 1 wired switch and restore against SC-003F acceptance. Use the role readbacks and the SC-003H checker on docs/evidence/SC-003G/wired-playback-switch.json. Repeat hardware capture only if evidence is missing."],
-      "owner": null
+      "owner": "codex-root"
     },
     {
       "id": "SC-003D",
@@ -1261,7 +1260,8 @@
       "evidence": [
         "docs/evidence/SC-003B/2026-11-06.md",
         "docs/evidence/SC-003D/2026-11-07-preflight.md",
-        "docs/evidence/SC-003E/2026-11-07.md"
+        "docs/evidence/SC-003E/2026-11-07.md",
+        "docs/evidence/SC-003F/2026-12-01.md"
       ],
       "follow_ups": [
         "Investigate loopback QPC timestamps that appeared ahead of callback time using a controlled physical timing reference; retain uncertainty unless the mapping is supported by evidence.",
