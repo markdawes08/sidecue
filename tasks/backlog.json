@@ -2622,6 +2622,7 @@
         "SC-009A",
         "SC-009B",
         "SC-009D",
+        "SC-009E",
         "SC-009C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -2763,6 +2764,28 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-009E",
+      "phase": 1,
+      "title": "Preserve message boundaries on fragmented speech responses",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-009",
+      "depends_on": ["SC-001", "SC-009B"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-009.md",
+      "scope": ["Handle a peer close during a fragmented response in the production WebSocket reader, including at the configured byte limit."],
+      "acceptance": ["An unfinished response cannot be mistaken for clean end of stream. A valid fragmented response within the byte limit can finish, and larger responses still fail. Interrupted drain reports failure and any unresolved audio."],
+      "validation": ["Reproduce the premature normal close with synthetic WebSocket frames, check completed and bounded messages, and exercise the transcriber's drain result offline."],
+      "owned_areas": ["src/Sidecue.Infrastructure/Transcription/DeepgramConnection.cs", "tests/Sidecue.Infrastructure.Tests/Transcription/", "docs/evidence/SC-009E/"],
+      "out_of_scope": ["Live provider quality and configuration remain on SC-009C. No change to provider selection or audio replay policy."],
+      "prerequisites": ["SC-009B transport, a local .NET SDK and synthetic in-memory WebSocket data."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [1, 2], "acceptance": [1, 2], "validation": [1]},
+      "evidence": ["docs/evidence/SC-009E/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-009C",
       "phase": 1,
       "title": "Verify the enabled speech provider with synthetic audio",
@@ -2772,7 +2795,8 @@
       "depends_on": [
         "SC-001",
         "SC-009B",
-        "SC-009D"
+        "SC-009D",
+        "SC-009E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-009.md",

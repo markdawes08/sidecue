@@ -1,6 +1,7 @@
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Net;
+using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
 using Sidecue.Core.Contracts;
@@ -224,6 +225,39 @@ public sealed class DeepgramStreamingTranscriberTests
     }
 
     [Fact]
+    public async Task CloseDuringFragmentAfterMetadataReportsUnresolvedAudio()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        // Server sends an unfinished text frame containing '{', then Close with status 1000.
+        using var bytes = new MemoryStream([0x01, 0x01, 0x7B, 0x88, 0x02, 0x03, 0xE8]);
+        using var responseTail = WebSocket.CreateFromStream(bytes, isServer: false, subProtocol: null, Timeout.InfiniteTimeSpan);
+        var connection = new FakeConnection { ResponseTail = responseTail };
+        var sockets = new FakeFactory(connection);
+        var request = Request(Microphone);
+        var frames = new FrameSource(request, [new(0, 17), new(1_000_000, 34)]);
+        var transcriber = CreateTranscriber(sockets, maximumReconnects: 1);
+
+        // The fake queues a complete final for the first second and Metadata when CloseStream arrives.
+        var events = await CollectAsync(transcriber.TranscribeAsync(request, frames.ReadAsync(ct), ct), ct).WaitAsync(Watchdog, ct);
+
+        var terminal = Assert.IsType<StreamStatus>(events[^1]);
+        Assert.Equal(TranscriptionStreamState.Failed, terminal.State);
+        Assert.Equal(EventErrorCategory.ProviderUnavailable, terminal.Error);
+        Assert.DoesNotContain(events.OfType<StreamStatus>(), status => status.State == TranscriptionStreamState.Stopped);
+        var final = Assert.Single(events.OfType<FinalSegment>());
+        Assert.Equal(new TimelineInterval(Position(0), Position(1_000_000)), Assert.Single(final.Intervals));
+        Assert.Empty(events.OfType<PartialSegment>());
+        var gap = Assert.Single(events.OfType<TranscriptGap>());
+        Assert.Equal(GapReason.TransportDisconnected, gap.Reason);
+        Assert.Equal(request.Source, gap.Header.Source);
+        Assert.Equal(new TimelineInterval(Position(1_000_000), Position(2_000_000)), gap.Interval);
+        Assert.Single(sockets.OpenRequests);
+        Assert.Equal(new byte[] { 17, 34 }, connection.Sent.ToArray());
+        Assert.Equal(1, connection.CloseCalls);
+        frames.AssertReleased();
+    }
+
+    [Fact]
     public async Task StalledDrainReportsFailureAndReleasesTheSocket()
     {
         var ct = TestContext.Current.CancellationToken;
@@ -336,6 +370,7 @@ public sealed class DeepgramStreamingTranscriberTests
 
         public ConcurrentQueue<byte> Sent { get; } = new();
         public Func<ReadOnlyMemory<byte>, CancellationToken, ValueTask>? OnAudio { get; set; }
+        public WebSocket? ResponseTail { get; init; }
         public Action<FakeConnection> OnClose { get; init; } = socket =>
         {
             socket.Enqueue(Final);
@@ -373,7 +408,11 @@ public sealed class DeepgramStreamingTranscriberTests
         public async ValueTask<string?> ReceiveAsync(CancellationToken cancellationToken)
         {
             try { return await _incoming.Reader.ReadAsync(cancellationToken); }
-            catch (ChannelClosedException) { return null; }
+            catch (ChannelClosedException)
+            {
+                return ResponseTail is null ? null :
+                    await DeepgramWebSocketConnectionFactory.ReadResponseAsync(ResponseTail, cancellationToken);
+            }
         }
 
         public void Abort()

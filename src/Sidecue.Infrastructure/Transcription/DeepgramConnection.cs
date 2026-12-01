@@ -48,6 +48,10 @@ public sealed class DeepgramTransportException(EventErrorCategory category, bool
 /// <summary>Connects only to Deepgram Listen v1 over TLS. Redirects and cookies are disabled.</summary>
 public sealed class DeepgramWebSocketConnectionFactory : IDeepgramConnectionFactory
 {
+    private const int MaxResponseBytes = 256 * 1024;
+    private const int MaxReceiveOperations = 1024;
+    private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
+
     public async ValueTask<IDeepgramConnection> OpenAsync(Uri endpoint, string apiKey, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -108,9 +112,6 @@ public sealed class DeepgramWebSocketConnectionFactory : IDeepgramConnectionFact
 
     private sealed class Connection(ClientWebSocket socket, HttpMessageInvoker invoker) : IDeepgramConnection
     {
-        private const int MaxResponseBytes = 256 * 1024;
-        private const int MaxReceiveOperations = 1024;
-        private static readonly UTF8Encoding StrictUtf8 = new(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true);
         private static readonly byte[] CloseStream = "{\"type\":\"CloseStream\"}"u8.ToArray();
         private static readonly byte[] KeepAlive = "{\"type\":\"KeepAlive\"}"u8.ToArray();
 
@@ -123,55 +124,8 @@ public sealed class DeepgramWebSocketConnectionFactory : IDeepgramConnectionFact
         public ValueTask SendKeepAliveAsync(CancellationToken cancellationToken) =>
             SendAsync(KeepAlive, WebSocketMessageType.Text, cancellationToken);
 
-        public async ValueTask<string?> ReceiveAsync(CancellationToken cancellationToken)
-        {
-            byte[] message = ArrayPool<byte>.Shared.Rent(MaxResponseBytes);
-            int length = 0;
-            try
-            {
-                for (int operation = 0; operation < MaxReceiveOperations; operation++)
-                {
-                    ValueWebSocketReceiveResult result = await socket.ReceiveAsync(
-                        message.AsMemory(length, MaxResponseBytes - length), cancellationToken).ConfigureAwait(false);
-                    if (result.MessageType == WebSocketMessageType.Close)
-                    {
-                        return ReadPeerClose(socket.CloseStatus);
-                    }
-
-                    length += result.Count;
-                    if (result.MessageType != WebSocketMessageType.Text)
-                    {
-                        throw InvalidResponse();
-                    }
-
-                    if (result.EndOfMessage)
-                    {
-                        return StrictUtf8.GetString(message, 0, length);
-                    }
-
-                    if (length == MaxResponseBytes)
-                    {
-                        throw InvalidResponse();
-                    }
-                }
-
-                throw InvalidResponse();
-            }
-            catch (DecoderFallbackException)
-            {
-                throw InvalidResponse();
-            }
-            catch (Exception error) when (IsSocketFailure(error))
-            {
-                cancellationToken.ThrowIfCancellationRequested();
-                throw new DeepgramTransportException(EventErrorCategory.ProviderUnavailable, retryable: true);
-            }
-            finally
-            {
-                // An aborted receive may have written into the destination before throwing.
-                ArrayPool<byte>.Shared.Return(message, clearArray: true);
-            }
-        }
+        public ValueTask<string?> ReceiveAsync(CancellationToken cancellationToken) =>
+            ReadResponseAsync(socket, cancellationToken);
 
         public void Abort() => socket.Abort();
 
@@ -194,26 +148,75 @@ public sealed class DeepgramWebSocketConnectionFactory : IDeepgramConnectionFact
                 throw new DeepgramTransportException(EventErrorCategory.ProviderUnavailable, retryable: true);
             }
         }
-
-        private static string? ReadPeerClose(WebSocketCloseStatus? status)
-        {
-            switch (status)
-            {
-                case WebSocketCloseStatus.NormalClosure:
-                    return null;
-                case WebSocketCloseStatus.ProtocolError or WebSocketCloseStatus.InvalidMessageType or
-                    WebSocketCloseStatus.InvalidPayloadData or WebSocketCloseStatus.MessageTooBig:
-                    throw InvalidResponse();
-                case WebSocketCloseStatus.PolicyViolation:
-                    throw new DeepgramTransportException(EventErrorCategory.UnsupportedCapability, retryable: false);
-                default:
-                    throw new DeepgramTransportException(EventErrorCategory.ProviderUnavailable, retryable: true);
-            }
-        }
-
-        private static bool IsSocketFailure(Exception error) => error is WebSocketException or IOException or
-            ObjectDisposedException or OperationCanceledException;
-
-        private static DeepgramTransportException InvalidResponse() => new(EventErrorCategory.ProtocolConflict, retryable: false);
     }
+
+    internal static async ValueTask<string?> ReadResponseAsync(WebSocket socket, CancellationToken cancellationToken)
+    {
+        byte[] message = ArrayPool<byte>.Shared.Rent(MaxResponseBytes);
+        int length = 0;
+        try
+        {
+            for (int operation = 0; operation < MaxReceiveOperations; operation++)
+            {
+                int remaining = MaxResponseBytes - length;
+                // At the limit an empty final continuation is valid. Any extra payload invalidates
+                // the whole message, so its first byte can reuse the existing buffer.
+                Memory<byte> destination = remaining == 0 ? message.AsMemory(0, 1) : message.AsMemory(length, remaining);
+                ValueWebSocketReceiveResult result = await socket.ReceiveAsync(destination, cancellationToken).ConfigureAwait(false);
+                if (result.MessageType == WebSocketMessageType.Close)
+                {
+                    // A previous non-final receive starts a message even when its payload is empty.
+                    return ReadPeerClose(socket.CloseStatus, messageInProgress: operation != 0);
+                }
+
+                if (result.MessageType != WebSocketMessageType.Text || result.Count > remaining)
+                {
+                    throw InvalidResponse();
+                }
+
+                length += result.Count;
+                if (result.EndOfMessage)
+                {
+                    return StrictUtf8.GetString(message, 0, length);
+                }
+            }
+
+            throw InvalidResponse();
+        }
+        catch (DecoderFallbackException)
+        {
+            throw InvalidResponse();
+        }
+        catch (Exception error) when (IsSocketFailure(error))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            throw new DeepgramTransportException(EventErrorCategory.ProviderUnavailable, retryable: true);
+        }
+        finally
+        {
+            // An aborted receive may have written into the destination before throwing.
+            ArrayPool<byte>.Shared.Return(message, clearArray: true);
+        }
+    }
+
+    private static string? ReadPeerClose(WebSocketCloseStatus? status, bool messageInProgress)
+    {
+        switch (status)
+        {
+            case WebSocketCloseStatus.NormalClosure when !messageInProgress:
+                return null;
+            case WebSocketCloseStatus.ProtocolError or WebSocketCloseStatus.InvalidMessageType or
+                WebSocketCloseStatus.InvalidPayloadData or WebSocketCloseStatus.MessageTooBig:
+                throw InvalidResponse();
+            case WebSocketCloseStatus.PolicyViolation:
+                throw new DeepgramTransportException(EventErrorCategory.UnsupportedCapability, retryable: false);
+            default:
+                throw new DeepgramTransportException(EventErrorCategory.ProviderUnavailable, retryable: true);
+        }
+    }
+
+    private static bool IsSocketFailure(Exception error) => error is WebSocketException or IOException or
+        ObjectDisposedException or OperationCanceledException;
+
+    private static DeepgramTransportException InvalidResponse() => new(EventErrorCategory.ProtocolConflict, retryable: false);
 }
