@@ -2672,6 +2672,7 @@
         "SC-009B",
         "SC-009D",
         "SC-009E",
+        "SC-009F",
         "SC-009C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -2835,6 +2836,28 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-009F",
+      "phase": 1,
+      "title": "Report provisional speech left unfinished at provider close",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-009",
+      "depends_on": ["SC-001", "SC-009B", "SC-009E"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-009.md",
+      "scope": ["Report unfinished provisional speech on close, including any intervals outside an interrupted connection's unresolved tail."],
+      "acceptance": ["Report the affected provisional interval as incomplete with its source and epoch. Preserve genuine finals, keep provisional text out of final evidence, and allow completed and silent streams to stop cleanly."],
+      "validation": ["Reproduce a partial followed by a separate final and close, with and without terminal metadata. Check interval accounting, completed and silent controls in the offline adapter suite."],
+      "owned_areas": ["src/Sidecue.Infrastructure/Transcription/", "tests/Sidecue.Infrastructure.Tests/Transcription/", "docs/evidence/SC-009F/"],
+      "out_of_scope": ["Physical audio, lifecycle integration and the configured SC-009C provider smoke."],
+      "prerequisites": ["Implemented adapter and local deterministic response fixture."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [2], "acceptance": [1, 2], "validation": [1]},
+      "evidence": ["docs/evidence/SC-009F/2026-12-02.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-009C",
       "phase": 1,
       "title": "Verify the enabled speech provider with synthetic audio",
@@ -2845,7 +2868,8 @@
         "SC-001",
         "SC-009B",
         "SC-009D",
-        "SC-009E"
+        "SC-009E",
+        "SC-009F"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-009.md",

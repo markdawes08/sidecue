@@ -16,6 +16,8 @@ public sealed class DeepgramStreamingTranscriberTests
     private const string SyntheticCredential = "synthetic-test-token";
     private const string Metadata = """{"type":"Metadata"}""";
     private const string Final = """{"type":"Results","channel_index":[0,1],"start":0,"duration":1,"is_final":true,"channel":{"alternatives":[{"transcript":"Synthetic final"}]}}""";
+    private const string Interim = """{"type":"Results","channel_index":[0,1],"start":0,"duration":1,"is_final":false,"channel":{"alternatives":[{"transcript":"Synthetic interim"}]}}""";
+    private const string EmptyFinal = """{"type":"Results","channel_index":[0,1],"start":0,"duration":1,"is_final":true,"channel":{"alternatives":[{"transcript":""}]}}""";
     private static readonly TimeSpan Watchdog = TimeSpan.FromSeconds(5);
     private static readonly AudioFormat Format = new(16_000, 1, AudioSampleRepresentation.Pcm16, AudioByteOrder.LittleEndian);
     private static readonly SessionId Session = new(Guid.Parse("10000000-0000-0000-0000-000000000001"));
@@ -255,6 +257,96 @@ public sealed class DeepgramStreamingTranscriberTests
         Assert.Equal(new byte[] { 17, 34 }, connection.Sent.ToArray());
         Assert.Equal(1, connection.CloseCalls);
         frames.AssertReleased();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CloseWithUnfinalizedInterimReportsItsIntervalAndKeepsLaterFinal(bool receivedMetadata)
+    {
+        const string interim = """{"type":"Results","channel_index":[0,1],"start":0.25,"duration":0.5,"is_final":false,"channel":{"alternatives":[{"transcript":"Unfinished interim"}]}}""";
+        const string laterFinal = """{"type":"Results","channel_index":[0,1],"start":1,"duration":1,"is_final":true,"channel":{"alternatives":[{"transcript":"Later final"}]}}""";
+        var events = await DrainWithResponsesAsync(receivedMetadata, interim, laterFinal);
+
+        var partial = Assert.Single(events.OfType<PartialSegment>());
+        Assert.Equal(new TimelineInterval(Position(250_000), Position(750_000)), partial.Interval);
+        var final = Assert.Single(events.OfType<FinalSegment>());
+        Assert.Equal("Later final", final.Text);
+        Assert.Equal(new TimelineInterval(Position(1_000_000), Position(2_000_000)), Assert.Single(final.Intervals));
+        var gap = Assert.Single(events.OfType<TranscriptGap>());
+        Assert.Equal(partial.Interval, gap.Interval);
+        Assert.Equal(partial.Header.Source, gap.Header.Source);
+        Assert.Equal(GapReason.TransportDisconnected, gap.Reason);
+        Assert.Equal(TimingCertainty.Unknown, gap.Certainty);
+        var terminal = Assert.IsType<StreamStatus>(events[^1]);
+        Assert.Equal(TranscriptionStreamState.Failed, terminal.State);
+        Assert.Equal(receivedMetadata ? EventErrorCategory.ProtocolConflict : EventErrorCategory.ProviderUnavailable, terminal.Error);
+        Assert.DoesNotContain(events.OfType<StreamStatus>(), status => status.State == TranscriptionStreamState.Stopped);
+    }
+
+    [Fact]
+    public async Task NormalCloseWithTwoPendingWindowsReportsEachLatestIntervalOnce()
+    {
+        const string revised = """{"type":"Results","channel_index":[0,1],"start":0,"duration":0.5,"is_final":false,"channel":{"alternatives":[{"transcript":"Revised interim"}]}}""";
+        const string second = """{"type":"Results","channel_index":[0,1],"start":1,"duration":0.75,"is_final":false,"channel":{"alternatives":[{"transcript":"Second interim"}]}}""";
+        const string boundary = """{"type":"UtteranceEnd","channel":[0,1],"last_word_end":1.75}""";
+        var events = await DrainWithResponsesAsync(true, Interim, revised, Interim, second, boundary);
+
+        var gaps = events.OfType<TranscriptGap>().OrderBy(gap => gap.Interval.Start.Offset.Value).ToArray();
+        Assert.Equal(new[] { new TimelineInterval(Position(0), Position(500_000)),
+            new TimelineInterval(Position(1_000_000), Position(1_750_000)) }, gaps.Select(gap => gap.Interval));
+        Assert.NotEqual(gaps[0].Header.EventId, gaps[1].Header.EventId);
+        Assert.Empty(events.OfType<FinalSegment>());
+        Assert.Equal(TranscriptionStreamState.Failed, Assert.IsType<StreamStatus>(events[^1]).State);
+    }
+
+    [Fact]
+    public async Task InterruptedDrainReportsAnUnresolvedTailOnlyOnce()
+    {
+        var events = await DrainWithResponsesAsync(false, Interim);
+
+        var gap = Assert.Single(events.OfType<TranscriptGap>());
+        Assert.Equal(new TimelineInterval(Position(0), Position(2_000_000)), gap.Interval);
+        Assert.Equal(GapReason.TransportDisconnected, gap.Reason);
+        Assert.Equal(TranscriptionStreamState.Failed, Assert.IsType<StreamStatus>(events[^1]).State);
+    }
+
+    [Theory]
+    [InlineData(1, Interim, Final, Interim)]
+    [InlineData(0, Interim, EmptyFinal, Interim)]
+    [InlineData(0, EmptyFinal)]
+    public async Task NormalCloseWithResolvedOrSilentResultsStopsCleanly(int finalCount, params string[] responses)
+    {
+        var events = await DrainWithResponsesAsync(true, responses);
+
+        Assert.Equal(finalCount, events.OfType<FinalSegment>().Count());
+        Assert.Empty(events.OfType<TranscriptGap>());
+        Assert.Equal(TranscriptionStreamState.Stopped, Assert.IsType<StreamStatus>(events[^1]).State);
+    }
+
+    private static async Task<List<TranscriptEvent>> DrainWithResponsesAsync(bool receivedMetadata, params string[] responses)
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var connection = new FakeConnection
+        {
+            OnClose = socket =>
+            {
+                foreach (var response in responses) socket.Enqueue(response);
+                if (receivedMetadata) socket.Enqueue(Metadata);
+                socket.Complete();
+            }
+        };
+        var sockets = new FakeFactory(connection);
+        var request = Request(Microphone);
+        var frames = new FrameSource(request, [new(0, 17), new(1_000_000, 34)]);
+        var transcriber = CreateTranscriber(sockets, maximumReconnects: 1);
+        var events = await CollectAsync(transcriber.TranscribeAsync(request, frames.ReadAsync(ct), ct), ct).WaitAsync(Watchdog, ct);
+
+        Assert.Single(sockets.OpenRequests);
+        Assert.Equal(new byte[] { 17, 34 }, connection.Sent.ToArray());
+        Assert.Equal(1, connection.CloseCalls);
+        frames.AssertReleased();
+        return events;
     }
 
     [Fact]

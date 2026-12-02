@@ -108,6 +108,28 @@ public sealed class DeepgramEventNormalizer
         return new TranscriptGap(TrackHeader(new EventId(id)), interval, reason, TimingCertainty.Unknown);
     }
 
+    // Called once per closed connection. The segment limit bounds these gaps independently
+    // of the provider event budget, so reaching that budget cannot hide a known gap.
+    internal IEnumerable<TranscriptGap> RecordUnfinalizedPartials(TimelineInterval? transportTail)
+    {
+        foreach (var (start, segment) in segments)
+        {
+            if (segment.PendingPartial is not { } pending) continue;
+
+            var interval = pending.Interval;
+            if (transportTail is not null && interval.End.Offset.Value > transportTail.Start.Offset.Value)
+            {
+                // The transport tail already covers everything from its start to the last send.
+                if (interval.Start.Offset.Value >= transportTail.Start.Offset.Value) continue;
+                interval = new TimelineInterval(interval.Start, transportTail.Start);
+            }
+            Guid id = Id("unfinished-partial", Exact(start));
+            EnsureIdAvailable(id);
+            yield return new TranscriptGap(TrackHeader(new EventId(id)), interval,
+                GapReason.TransportDisconnected, TimingCertainty.Unknown);
+        }
+    }
+
     /// <summary>Record a transport transition without consuming provider result capacity.</summary>
     public StreamStatus RecordStatus(TranscriptionStreamState state, EventErrorCategory? error = null)
     {
@@ -175,18 +197,20 @@ public sealed class DeepgramEventNormalizer
         if (text.Length != 0 && duration <= 0) throw new DeepgramProtocolException(DeepgramProtocolError.Malformed);
 
         // Map every required point before mutating any identity/revision state.
-        SentAudioRange? range = text.Length == 0 ? null : MapRange(start, end);
+        segments.TryGetValue(start, out Segment? knownSegment);
+        bool emptyFinalForPartial = final && text.Length == 0 && duration > 0 && knownSegment?.PendingPartial is not null;
+        SentAudioRange? range = text.Length != 0 || emptyFinalForPartial ? MapRange(start, end) : null;
         if (range is not null && (range.SupportedIntervals.Count == 0 || (!final && (range.SupportedIntervals.Count != 1 || range.ContainsUncertainSend))))
             throw new DeepgramProtocolException(DeepgramProtocolError.UnsupportedTiming);
         decimal boundaryTime = lastWordEnd ?? end;
         SentAudioPoint? boundary = speechFinal ? MapPrecedingBoundary(boundaryTime) : null;
-        Segment? segment = null;
+        Segment? segment = text.Length == 0 ? null : knownSegment;
         string? fingerprint = null;
         Replay? replay = null;
         bool isNewSegment = false;
         if (text.Length != 0)
         {
-            if (!segments.TryGetValue(start, out segment))
+            if (segment is null)
             {
                 if (start < finalizedThrough) throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
                 if (segments.Count >= maximumSegments) throw new DeepgramProtocolException(DeepgramProtocolError.CapacityExceeded);
@@ -195,14 +219,12 @@ public sealed class DeepgramEventNormalizer
             }
             fingerprint = Fingerprint(start, duration, final, alternative);
             segment.Replays.TryGetValue(fingerprint, out replay);
-            if (segment.Final is not null && replay is null)
-                throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
-            if (replay is null && segment.Final is null && start < finalizedThrough)
-                throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
-            if (replay is null && segments.Any(entry => entry.Key != start && entry.Value.Final is null &&
-                entry.Value.LastPartialEnd is { } priorEnd && entry.Key < end && start < priorEnd))
+            if (replay is null && (segment.IsFinalized || start < finalizedThrough))
                 throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
         }
+        if (range is not null && replay is null && segments.Any(entry => entry.Key != start &&
+            entry.Value.PendingPartial is { } pending && entry.Key < end && start < pending.ProviderEnd))
+            throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
 
         bool partialTimingUnknown = segment is not null && !final && range!.Certainty == TimingCertainty.Unknown;
         bool newBoundary = boundary is not null && !boundaries.ContainsKey(boundaryTime);
@@ -227,6 +249,12 @@ public sealed class DeepgramEventNormalizer
                 PreflightId(Id("boundary-timing", Exact(boundaryTime)), pendingIds);
         }
         if (isNewSegment) segments.Add(start, segment!);
+        // An empty final resolves its matching hypothesis without producing a transcript event.
+        if (emptyFinalForPartial)
+        {
+            knownSegment!.FinalizeWindow();
+            finalizedThrough = Math.Max(finalizedThrough, end);
+        }
         var events = new List<TranscriptEvent>(3);
         if (segment is not null)
         {
@@ -241,10 +269,10 @@ public sealed class DeepgramEventNormalizer
                 segment.Replays.Add(fingerprint!, replay);
                 if (final)
                 {
-                    segment.Final = replay;
+                    segment.FinalizeWindow();
                     finalizedThrough = Math.Max(finalizedThrough, end);
                 }
-                else segment.LastPartialEnd = end;
+                else segment.PendingPartial = (end, range!.SupportedIntervals[0]);
             }
             if (final)
             {
@@ -546,9 +574,15 @@ public sealed class DeepgramEventNormalizer
     {
         public SegmentId Id { get; } = id;
         public long NextRevision { get; set; }
-        public Replay? Final { get; set; }
-        public decimal? LastPartialEnd { get; set; }
+        public bool IsFinalized { get; private set; }
+        public (decimal ProviderEnd, TimelineInterval Interval)? PendingPartial { get; set; }
         public Dictionary<string, Replay> Replays { get; } = [];
+
+        public void FinalizeWindow()
+        {
+            IsFinalized = true;
+            PendingPartial = null;
+        }
     }
     private sealed record Replay(TranscriptEventHeader Header, SegmentRevision Revision, TranscriptEventHeader? SpeakerCoverageHeader,
         TranscriptEventHeader? TimingHeader);

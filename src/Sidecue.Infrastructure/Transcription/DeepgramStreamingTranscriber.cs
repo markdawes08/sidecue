@@ -226,6 +226,12 @@ public sealed class DeepgramStreamingTranscriber : IStreamingTranscriber
         var unresolved = lastFinal ?? firstSent;
         if (outcome.Failure is not null && unresolved is not null && lastSent is not null && unresolved.Offset.Value < lastSent.Offset.Value)
             outcome.Unresolved = new TimelineInterval(unresolved, lastSent);
+        foreach (var gap in normalizer.RecordUnfinalizedPartials(outcome.Unresolved))
+        {
+            ct.ThrowIfCancellationRequested();
+            outcome.Failure ??= ProtocolFailure();
+            yield return gap;
+        }
     }
 
     private async Task<string?> ResolveCredentialAsync(CancellationToken ct)

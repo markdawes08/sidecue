@@ -53,7 +53,7 @@ Each required variant needs its own evidence record. A row passes only when its 
 | AUD-08 | Disconnect network, restore it, then inject provider duplicate events | Bounded backlog, explicit gaps, new connection epoch, and no duplicate finalized segments | not-run |
 | AUD-09 | Deny microphone permission or select unavailable endpoint | Actionable status and no fabricated transcript; retry does not loop indefinitely | not-run |
 | AUD-10 | Capture selected process tree while other apps play audio | Included/excluded sources match configuration; browser process scope is labelled accurately | not-run |
-| AUD-11 | Stop while the provider never finalizes its last partial | Bounded stop duration; unresolved tail is marked incomplete, with no invented final text | not-run |
+| AUD-11 | Stop while the provider never finalizes its last partial | Bounded stop duration; unresolved tail is marked incomplete, with no invented final text | Offline adapter checks preserved genuine finals and reported each unfinished interval once. Integrated stop timing with capture and the configured provider remains pending. [Adapter evidence](evidence/SC-009F/2026-12-02.md) |
 | AUD-12 | Slow the consumer and force queue overflow | Latest audio continues with visible gap accounting; callbacks remain nonblocking | not-run |
 
 ## Desktop, screenshots, and lifecycle cases
