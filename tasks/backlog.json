@@ -16,7 +16,7 @@
     "blocked",
     "passed"
   ],
-  "selection_policy": "One prompt defaults to one executable leaf, its focused checks and handoff. Use tools/show-task.ps1 to continue assigned work or select an unowned dependency-ready leaf. A requested group ID selects its next eligible child, not the whole feature. A leaf inherits its parent upstream dependencies and gates, never depends on its own parent, and checks external prerequisites before being claimed. Continue to another leaf only when the user explicitly requests multiple blocks or broader work. Groups finish only after all children and original acceptance evidence are complete; phase gates retain their original requirements.",
+  "selection_policy": "One prompt defaults to one executable leaf, its focused checks and handoff. Use tools/show-task.ps1 to continue assigned work or select an unowned dependency-ready leaf. A requested group ID selects its next eligible child, not the whole feature. Children inherit the prerequisites and gates common to their group. Integration and verification children also carry the prerequisites for their real runs. Check each leaf's external requirements before claiming it. Continue to another leaf only when the user explicitly requests multiple blocks or broader work. Groups finish only after all children and original acceptance evidence are complete; phase gates retain their original requirements.",
   "tasks": [
     {
       "id": "SC-000",
@@ -2953,14 +2953,9 @@
       "title": "Connect capture to durable live transcription",
       "status": "planned",
       "depends_on": [
-        "SC-003",
-        "SC-007",
-        "SC-008",
-        "SC-009"
+        "SC-007"
       ],
-      "requires_gates": [
-        "G0"
-      ],
+      "requires_gates": [],
       "scope": [
         "Wire two capture sources through bounded normalization/transcription channels and transcript persistence.",
         "Report gaps, queue pressure and persistence failures directly to the session controller.",
@@ -2987,11 +2982,177 @@
       "owner": null,
       "task_type": "group",
       "children": [
+        "SC-010D",
+        "SC-010E",
+        "SC-010F",
         "SC-010A",
         "SC-010B",
         "SC-010C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
+    },
+    {
+      "id": "SC-010D",
+      "phase": 1,
+      "title": "Route two synthetic speech streams through the application transcript pipeline",
+      "status": "ready",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-008B",
+        "SC-009G"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Build the shared Application path from normalized microphone and playback runs through IStreamingTranscriber to ISessionStore. Use the capture and transcription interfaces in CaptureServices.cs and the existing segment projection. The replay harness provides test fixtures and reference observations.",
+        "Keep partials and retractions in the live projection. Route finals, amendments and known gaps through the writer with their original identities. Publish a saved update only after the commit receipt. Handle an equivalent replay using its original version."
+      ],
+      "acceptance": [
+        "Both sources reach the product pipeline. Provisional state stays scoped to the source, epoch and segment. Only confirmed finals, amendments and gaps appear in the committed view with their original identities.",
+        "Delayed commits leave pending work visible and bounded. A repeated commit receipt cannot publish a second durable revision."
+      ],
+      "validation": [
+        "Interleave the two synthetic sources against a controllable test store. Withhold one receipt, retract a partial and replay a final. Verify each source's live projection, commit order and identity, including the gap.",
+        "Hold the writer slow enough to reach the configured staging bound. Verify observable pressure, retained known gaps and frame disposal."
+      ],
+      "out_of_scope": [
+        "End at the writer and controller outputs. Reopening the actual encrypted store and native adapter wiring belong to A. Use test-owned inputs locally without a VM, provider key or audio device."
+      ],
+      "prerequisites": [
+        "Use the completed lifecycle, transcript writer and provisional-retraction contracts with synthetic normalized microphone/playback frames, a scripted transcriber and a test store."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Capture/",
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/",
+        "tests/Sidecue.Replay.Tests/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010E",
+      "phase": 1,
+      "title": "Apply Pause, Resume and End to the offline transcript pipeline",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010D"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Connect D to the existing lifecycle coordinator at its capture-effect boundary. Use an inert test lease, a controllable source and an observable upload boundary. Apply the first cutoff for each source epoch synchronously when fenced. Release unsent frames on Pause. Resume opens a fresh source epoch.",
+        "Accept late finals only for audio already sent within the source's cutoff. End stops new uploads and permits a bounded drain. Report an incomplete drain when the deadline expires and reject later results."
+      ],
+      "acceptance": [
+        "Pause immediately stops new acquisition and uploads and releases unsent frames. A late final for previously sent audio can commit within its original cutoff. Resume advances the affected source epoch.",
+        "End respects the drain deadline and reports incompleteness. A late result beyond the allowed drain cannot change the committed view."
+      ],
+      "validation": [
+        "Pause with an unsent frame and a pre-cutoff final in flight. Verify ownership, the allowed final, rejection beyond the cutoff and a fresh epoch on Resume. End at a controlled deadline and deliver a stale result. Check upload, commit and completeness observations through D."
+      ],
+      "out_of_scope": [
+        "Limit this block to capture and transcript effects. A owns the active-opening Windows adapter, C owns physical observations and SC-012 covers durable session recovery and incomplete endings."
+      ],
+      "prerequisites": [
+        "D's application pipeline, an inert test capture lease and a deterministic session clock."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Capture/",
+        "src/Sidecue.Application/Sessions/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010F",
+      "phase": 1,
+      "title": "Stop the offline pipeline and label retained text on a failed write",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Route a failed or ambiguous write from D to ReportPersistenceFailureAsync. Use E's fence to stop acquisition, uploads and new writes. Surface RecoveryRequired directly in memory while the store is unavailable. Only a confirmed receipt or reconciled durable identity can mark text saved.",
+        "Apply the unsaved-buffer limits and shutdown reserve. Bound encoded bytes and object count, mark retained text unsaved, and report incomplete coverage if capacity is exhausted."
+      ],
+      "acceptance": [
+        "A failed or ambiguous write fences capture, uploads and further writes. In-memory status retains the last confirmed commit and labels pending text unsaved.",
+        "Hitting the shutdown reserve stops consumption and reports incomplete or unknown coverage within the documented memory limits."
+      ],
+      "validation": [
+        "Inject a locked or full store while a final is pending, including a stop already in flight. Confirm the acquisition/upload fence, the last committed revision and the unsaved label. Exercise the buffer limit with synthetic text and check the reported loss.",
+        "Simulate an ambiguous outcome and verify the saved label requires reconciliation by durable identity."
+      ],
+      "out_of_scope": [
+        "Use a test store on the development PC. B owns the integration with the real writer and adapter teardown. Restart recovery and export have separate tasks."
+      ],
+      "prerequisites": [
+        "E's lifecycle fence, an injectable transcript store and the existing recovery limits."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Capture/",
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [],
+      "blockers": [],
+      "owner": null
     },
     {
       "id": "SC-010A",
@@ -3004,14 +3165,15 @@
         "SC-003",
         "SC-007",
         "SC-008",
-        "SC-009"
+        "SC-009",
+        "SC-010E"
       ],
       "requires_gates": [
         "G0"
       ],
       "instruction_file": "docs/tasks/SC-010.md",
       "scope": [
-        "Compose capture/normalization/transcription with finalized persistence through the established interfaces.",
+        "Compose the D/E path with Windows capture, normalization, the enabled Deepgram adapter and the encrypted writer at the Desktop composition root. Resolve the pinned provider's credential through current-user DPAPI. Register session, timeline and stream identities before writes. Allocate disjoint speech epochs across capture runs and provider reconnects.",
         "Expose partial/final transcript events, gaps and queue pressure to the session controller while preserving source/timeline/epoch metadata."
       ],
       "acceptance": [
@@ -3019,9 +3181,11 @@
         "Slow downstream consumers cannot create unbounded audio/persistence staging or erase known gaps."
       ],
       "validation": [
-        "Use deterministic clock/provider/store fakes for backpressure and ordering, then verify committed synthetic records reopen."
+        "Reuse D/E's deterministic ordering and backpressure cases. Verify reopened synthetic records through the actual writer and production composition, including a capture-status gap, a provisional retraction and a provider reconnect.",
+        "Adapt Windows capture's active-opening run to the lifecycle's inert lease and nonblocking acquisition/upload fence; verify pause and end races through the composed pipeline."
       ],
       "owned_areas": [
+        "src/Sidecue.Desktop/",
         "src/Sidecue.Application/Capture/",
         "src/Sidecue.Application/Transcripts/",
         "tests/Sidecue.Application.Tests/Pipeline/"
@@ -3030,7 +3194,7 @@
         "No failure-recovery UI, real-device verification or new provider protocol behavior."
       ],
       "prerequisites": [
-        "SC-003/007/008/009 complete and G0 passed; bounded contracts and replay harness available."
+        "SC-003/007/008/009 complete, G0 passed, and D/E available for adapter integration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3050,7 +3214,7 @@
       "follow_ups": [
         "Adapt the active-opening Windows capture run to the lifecycle's inert lease and synchronous nonblocking capture/upload fence; verify pause/end races using the composed pipeline.",
         "Allocate disjoint speech epoch ranges across capture runs for one logical source, route capture-status gaps, and resolve the enabled Deepgram credential from current-user DPAPI for the pinned runtime configuration.",
-        "Route PartialSegmentRetraction to the corresponding live segment projection and keep it out of durable transcript writes. Verify ordering and late replay through the composed pipeline."
+        "Exercise the SC-010D provisional retraction through the production composition, including a late replay. Confirm the live row clears without a durable transcript write."
       ],
       "blockers": [],
       "owner": null
@@ -3067,14 +3231,15 @@
         "SC-007",
         "SC-008",
         "SC-009",
-        "SC-010A"
+        "SC-010A",
+        "SC-010F"
       ],
       "requires_gates": [
         "G0"
       ],
       "instruction_file": "docs/tasks/SC-010.md",
       "scope": [
-        "Route failed/ambiguous persistence outcomes into RecoveryRequired without depending on the failing store to report them.",
+        "Connect the F failure path to A's production composition. Route failed/ambiguous persistence outcomes into RecoveryRequired without depending on the failing store to report them.",
         "Bound retained unsaved text, stop new capture before it fills, and expose saved versus unsaved state explicitly."
       ],
       "acceptance": [
@@ -3082,7 +3247,8 @@
         "Already retained text is bounded and visibly unsaved; queue/gap reporting survives the failure path."
       ],
       "validation": [
-        "Replay failed writes and slow consumers with a deterministic clock, including failure during stop and full unsaved-buffer pressure."
+        "Reuse F's deterministic failed-write, slow-consumer and buffer evidence. Exercise a storage failure through the integrated writer and check that teardown fences the production capture and upload paths.",
+        "Verify the lifecycle recovery fence also prevents queued finalization writes, including when a capture lease stop is already pending."
       ],
       "owned_areas": [
         "src/Sidecue.Application/Capture/",
@@ -3093,7 +3259,7 @@
         "No complete restart recovery, dashboard export or unrelated fault-injection matrix."
       ],
       "prerequisites": [
-        "SC-010A composed pipeline and session lifecycle; injectable persistence failures."
+        "SC-010A composed pipeline, SC-010F recovery behavior and injectable persistence failures."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3111,7 +3277,7 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Implement and verify the lifecycle recovery fence across acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending."
+        "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending."
       ],
       "blockers": [],
       "owner": null
@@ -3144,7 +3310,7 @@
       ],
       "validation": [
         "Record the real headset/network-interruption case with OS/device/provider settings and metadata-only queue observations.",
-        "Link deterministic failed-write evidence from SC-010B instead of repeating unrelated tests."
+        "Link the deterministic failure case in F and the production failure path in B."
       ],
       "owned_areas": [
         "docs/evidence/SC-010C/"
@@ -3181,8 +3347,7 @@
       "title": "Build diagnostics and the minimal transcript dashboard",
       "status": "planned",
       "depends_on": [
-        "SC-007",
-        "SC-010"
+        "SC-007"
       ],
       "requires_gates": [],
       "scope": [
@@ -3211,11 +3376,64 @@
       "owner": null,
       "task_type": "group",
       "children": [
+        "SC-011D",
         "SC-011A",
         "SC-011B",
         "SC-011C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
+    },
+    {
+      "id": "SC-011D",
+      "phase": 1,
+      "title": "Present transcript revisions and gaps in the dashboard",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-011",
+      "depends_on": [
+        "SC-007",
+        "SC-010D"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-011.md",
+      "scope": [
+        "Bind a reusable virtualized transcript list to SC-010D's published updates. Label each source, distinguish provisional and committed text, and show reported gaps.",
+        "Update the row for the matching source, stream epoch and segment when its revision changes. Keep fixture input in tests and leave capture and readiness under their existing controllers."
+      ],
+      "acceptance": [
+        "A retraction removes only the matching provisional row. A committed final or amendment appears once with the correct source and text, including when both streams reuse a segment ID.",
+        "A known gap stays visible. The view processes display updates on the dispatcher and performs no capture, storage or provider work there."
+      ],
+      "validation": [
+        "Run a two-source fixture through SC-010D into the view model. Cover a retraction, a final followed by an amendment, and a gap. Load the WPF view on an STA thread in the Desktop tests and check the bound rows and labels."
+      ],
+      "out_of_scope": [
+        "SC-011B owns live controller wiring, unsaved/degraded lifecycle state, and the long-replay responsiveness check. SC-011A owns diagnostics. SC-011C owns export."
+      ],
+      "prerequisites": [
+        "The SC-010D transcript feed and the existing WPF Desktop test project on this Windows PC. Supply synthetic microphone and playback events from the test harness."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Desktop/Views/Session/",
+        "src/Sidecue.Desktop/ViewModels/",
+        "tests/Sidecue.Desktop.Tests/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          2
+        ],
+        "validation": [
+          2
+        ]
+      },
+      "evidence": [],
+      "blockers": [],
+      "owner": null
     },
     {
       "id": "SC-011A",
@@ -3280,13 +3498,14 @@
       "depends_on": [
         "SC-007",
         "SC-010",
-        "SC-011A"
+        "SC-011A",
+        "SC-011D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-011.md",
       "scope": [
         "Connect start/pause/end to the application controller and show capture, degraded and unsaved states distinctly.",
-        "Render partial/final transcript updates in a virtualized list without moving pipeline work onto the dispatcher."
+        "Connect the SC-011D virtualized list to the running session and verify scrolling and control input while transcript updates arrive."
       ],
       "acceptance": [
         "Controls display the actual lifecycle and saved/unsaved state; Pause does not stand in for Hide or End.",
@@ -3304,7 +3523,7 @@
         "No overlay integration, note/history editor or release performance benchmark."
       ],
       "prerequisites": [
-        "SC-011A diagnostics; SC-007 lifecycle and SC-010 live/unsaved event stream; interactive UI test session."
+        "SC-011A diagnostics, the SC-011D transcript view, the SC-007 lifecycle and the SC-010 live/unsaved event stream. Use an interactive UI test session."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3781,6 +4000,7 @@
       "task_type": "group",
       "children": [
         "SC-014A",
+        "SC-014D",
         "SC-014B",
         "SC-014C"
       ],
@@ -3843,6 +4063,58 @@
       "owner": null
     },
     {
+      "id": "SC-014D",
+      "phase": 2,
+      "title": "Assemble bounded context from a frozen transcript",
+      "status": "ready",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Select the latest eligible committed revision for each scoped segment at the requested cutoff. Favor recent evidence within the input budget, count instructions and the question, and preserve the configured output reserve.",
+        "Give retained revisions stable request-local citations, report omissions, and keep a permitted provisional segment separately labelled. Check the session and timeline, and omit evidence starting before or spanning the clear boundary."
+      ],
+      "acceptance": [
+        "The assembler produces a deterministic transcript-only snapshot for the pinned profile and exact cutoff, or reports when that input or budget is unavailable.",
+        "Trimming and context clearing preserve the supplied transcript history. Citations identify the selected revisions and provisional text stays outside finalized evidence."
+      ],
+      "validation": [
+        "Use an empty snapshot and a synthetic amended transcript around a clear boundary and tight token limit. Check retained revision/citation, omissions, provisional status, output reserve and unchanged source entries. Cover a mismatched cutoff and a budget too small for the fixed instructions."
+      ],
+      "out_of_scope": [
+        "Test this Application component with frozen input. SC-014B owns the verified store connection, model budget configuration, summaries and supplied evidence slots. SC-014C owns stale in-flight request handling. Provider calls belong to later tasks."
+      ],
+      "prerequisites": [
+        "Use the existing AssistRequest, SessionSnapshot, ContextSnapshot and immutable assistance profile contracts. Supply synthetic snapshots at a known commit cutoff and a deterministic token counter in the Application tests."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Application.Tests/Context/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -3853,12 +4125,13 @@
         "SC-001",
         "SC-008D",
         "SC-008",
-        "SC-014A"
+        "SC-014A",
+        "SC-014D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
       "scope": [
-        "Assemble recent finalized transcript, permitted provisional context, source-linked summary and evidence slots under the selected model's token budget.",
+        "Feed the SC-014D assembler from the store at the exact request cutoff. Add source-linked summary and supplied evidence slots under the selected model's token budget.",
         "Count instructions/evidence and reserved output capacity; trim or compact derived context without modifying the durable transcript."
       ],
       "acceptance": [
@@ -3877,7 +4150,7 @@
         "No provider requests, real document retrieval algorithm or automatic suggestions; use supplied evidence through existing seams."
       ],
       "prerequisites": [
-        "Versioned profiles and typed transcript/evidence inputs are implemented; use a deterministic tokenizer/budget fixture and reviewed model capability configuration."
+        "Use the verified SC-008 store, SC-014A profile versions, the SC-014D transcript assembler, typed evidence inputs and reviewed model capability configuration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3958,7 +4231,7 @@
       "status": "planned",
       "depends_on": [
         "SC-001",
-        "SC-014"
+        "SC-014D"
       ],
       "requires_gates": [],
       "scope": [
@@ -4001,7 +4274,7 @@
       "parent_id": "SC-015",
       "depends_on": [
         "SC-001",
-        "SC-014"
+        "SC-014D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",
@@ -4010,11 +4283,11 @@
         "Map synthetic stream frames into text, completion, failure and optional usage events while retaining request/session/context identity."
       ],
       "acceptance": [
-        "Fake streams use the same application request/answer contracts as the real transport implementation.",
+        "The production IAssistanceProvider consumes the frozen ContextSnapshot and normalizes responses on the same path with a fixture transport or the real transport.",
         "Absent usage stays unknown, unsupported image capability is rejected before sending, and raw reasoning or provider payloads are excluded from diagnostics."
       ],
       "validation": [
-        "Test partial chunks, completion, malformed events, missing usage and stream failure using deterministic wire fixtures.",
+        "Pass a synthetic snapshot through the production adapter with an injected fixture transport. Check partial chunks, completion, malformed events, missing usage and stream failure. Assert each answer event retains the snapshot's session, context epoch and request ID.",
         "Inspect logged metadata to ensure keys, prompt bodies and raw reasoning never appear."
       ],
       "owned_areas": [
@@ -4026,7 +4299,7 @@
         "No live-provider calls, provider switching, request-priority coordinator or approved-image UI."
       ],
       "prerequisites": [
-        "Typed generation/snapshot contracts and bounded immutable context are ready; verify current official OpenAI wire/SDK details before selecting an adapter dependency."
+        "Use a bounded transcript snapshot from SC-014D with synthetic meeting content. Verify current official OpenAI wire/SDK details before selecting an adapter dependency."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -4055,7 +4328,7 @@
       "parent_id": "SC-015",
       "depends_on": [
         "SC-001",
-        "SC-014",
+        "SC-014D",
         "SC-015A"
       ],
       "requires_gates": [],
@@ -4109,6 +4382,7 @@
       "parent_id": "SC-015",
       "depends_on": [
         "SC-001",
+        "SC-014D",
         "SC-014",
         "SC-015B"
       ],
@@ -4134,7 +4408,7 @@
         "No broad model comparison, real meetings, automatic account provisioning or provider fallback."
       ],
       "prerequisites": [
-        "Configured test credentials, explicit live-test mode, provider availability and a reviewed pinned model/configuration are present."
+        "SC-014 has verified the full snapshot path. Configured test credentials, explicit live-test mode, provider availability and a reviewed pinned model/configuration are present."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -8190,7 +8464,7 @@
     }
   ],
   "task_types": {
-    "group": "Original feature-level checkpoint, not an executable prompt. Its children are additional completion dependencies; original depends_on, requires_gates and acceptance remain authoritative.",
+    "group": "Feature-level checkpoint. Each child inherits common prerequisites and gates. Completion requires every child, its additional prerequisites and the original feature evidence.",
     "implementation": "One bounded implementation outcome including its focused behavior checks.",
     "verification": "One declared evidence collection or assessment scope with explicit external prerequisites; not a promise to finish a long or unavailable run in one prompt."
   },

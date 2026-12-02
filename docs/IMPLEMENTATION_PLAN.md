@@ -8,14 +8,14 @@ One prompt defaults to **one executable leaf**, its focused checks, evidence and
 
 1. Read AGENTS.md and PROJECT_STATE.md. Run `powershell -NoProfile -File tools/show-task.ps1`, or add `-Id SC-001A` for a leaf / `-Id SC-001` for its next eligible child. Use `-Owner <agent-id>` to resume work assigned to that identity. Without an owner, automatic selection considers only unowned leaves; explicit IDs report ownership conflicts without reassigning them. The command is read-only and prints the selected backlog slice and parent acceptance, so an agent need not read the entire ledger.
 2. Read the leaf's `instruction_file`, relevant contracts and original parent acceptance. Inspect the working tree. Check external prerequisites before claiming the leaf in backlog.json; availability is not implied by dependency readiness.
-3. A leaf can start only after its `depends_on` tasks are done and `requires_gates` have passed. Children inherit every original upstream prerequisite and gate, plus their preceding sibling where needed. They never depend on their own parent. Parent `children` are completion dependencies, not prerequisites for starting the first child.
+3. A leaf can start only after its `depends_on` tasks are done and its `requires_gates` have passed. Every child inherits the prerequisites and gates declared on its parent. Put additional prerequisites on the children that need them. When moving an original feature prerequisite, name the mandatory child that enforces it and record the decision. Each parent requires every child for completion.
 4. Implement the bounded outcome and its relevant tests together. Do not split by individual classes, separate routine testing into another prompt, or invent tests for trivial getters. A verification leaf is for a distinct integrated/physical/live/long-run proof, not an excuse to skip implementation checks.
 5. Record actual commands, results and limitations under docs/evidence/<leaf-ID>/. Update the leaf, reconcile its parent, and update PROJECT_STATE.md with the exact next leaf. Then stop unless the user explicitly requested more blocks. The user's staging/commit/push ownership and suggested-commit-message rule still apply.
 
 ## Parent completion and evidence
 
 - Groups are not executable and never become `ready`. They remain `planned` until work starts, then reflect actual progress as `in_progress`, `implemented_unverified` or `blocked` as appropriate. They become `done` only when every listed child (including added corrective work) is done and **all original scope, acceptance and verification obligations have evidence**. The final child's handoff performs this reconciliation; no separate ceremonial closeout task is needed.
-- `parent_coverage` uses 1-based positions in the original parent's scope, acceptance and validation arrays. Every item is assigned to children, but a coverage number is not a passing result. Original parent wording, upstream dependencies and phase-gate coverage are preserved.
+- `parent_coverage` uses 1-based positions in the original parent's scope, acceptance and validation arrays. Each item needs evidence. A group can close only after its integration and verification children satisfy the original dependencies and gates.
 - Compilation, mocked tests or a completed code leaf cannot establish native capture, sharing exclusion, provider quality, encryption/installation behavior or signed-update trust. Required checks stay pending when their actual environment is unavailable.
 - Verification leaves declare finite fixtures/cases and external needs such as a receiving client, hardware, configured test credentials, signing capability or an overnight window. A long or blocked run can span prompts. Keep failed, interrupted and unrun outcomes explicit; do not narrow the supported matrix just to finish a prompt.
 - A newly discovered substantial defect becomes a narrowly scoped corrective child with focused validation. Depend it on completed implementation/preparation prerequisites, not the still-failing verification or a parent/closeout that needs the fix. Link the failed run as evidence instead. Add the correction to the parent's children, map the affected acceptance, and make the blocked verification/assessment wait for the correction before its targeted rerun. Preserve failed results; do not falsely mark a failed verification done to unblock its fix. Repeat only affected checks unless a broader run is justified.
@@ -28,6 +28,17 @@ Phase 0 proves native risks before the large interface. Independent tasks can pr
 Each child has one bounded outcome, explicit prerequisites, excluded work, acceptance and focused checks. The aim is work that can normally finish in one prompt, not a guarantee regardless of environment or new findings. If a future leaf still proves too broad, refine it before starting while preserving original acceptance and the dependency graph. Use the existing status vocabulary and keep tasks/backlog.json as the only status authority. Update its matching card when scope changes.
 
 Agents may delegate disjoint subparts of the selected leaf, with one owner integrating shared contracts, dependencies, migrations and backlog edits. Current official provider/native-library documentation must still be checked when implementing version-sensitive details. Do not publish, purchase, send messages or weaken requirements merely because a later task describes those capabilities.
+
+## Development on the current Windows PC
+
+These blocks use the product interfaces with synthetic inputs. Each ID is one prompt. SC-010D and SC-014D can start independently. Run the task selector for the current choice. [Sequencing decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+| Work | Local implementation and focused check | Required integration or verification |
+| --- | --- | --- |
+| Transcript | SC-010D routes two synthetic sources through transcription into the live projection and store. SC-010E exercises Pause and End. SC-010F injects a write failure and checks the bounded unsaved state. | SC-010A/B/C require full SC-003, SC-007, SC-008, SC-009 and G0. SC-010C exercises a real headset, provider interruption and reopen. |
+| Dashboard | After SC-010D, SC-011D presents transcript revisions and gaps in the WPF view using a test harness. | SC-011A/B/C require the integrated SC-010 pipeline for diagnostics, controls, responsiveness and export. |
+| Context | SC-014D assembles a bounded request from a frozen synthetic transcript and versioned profile. | SC-014B/C require full SC-008 for integrated evidence assembly and request freezing. SC-008C retains independent clean-Windows verification through SC-004. |
+| Generation | After SC-014D, SC-015A normalizes a synthetic response through the production adapter. SC-015B exercises cancellation and retries with a test transport. | SC-015C requires full SC-014, explicit live-test mode, configured credentials and a pinned model. Request scheduling, manual actions and quality checks follow their existing prerequisites. |
 
 ## Phase gates
 
@@ -55,11 +66,11 @@ The JSON gate records carry the live state. G1 through G4 also require the prece
 | [SC-007](#sc-007) | 1 | Implement the meeting lifecycle | Standalone leaf |
 | [SC-008](#sc-008) | 1 | Persist transcript revisions and finalized segments | [SC-008A through SC-008D](tasks/SC-008.md) |
 | [SC-009](#sc-009) | 1 | Add the Deepgram streaming adapter | [SC-009A through SC-009G](tasks/SC-009.md) |
-| [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [SC-010A to SC-010C](tasks/SC-010.md) |
-| [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [SC-011A to SC-011C](tasks/SC-011.md) |
+| [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [SC-010A through SC-010F](tasks/SC-010.md) |
+| [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [SC-011A through SC-011D](tasks/SC-011.md) |
 | [SC-012](#sc-012) | 1 | Recover interrupted sessions and incomplete endings | [SC-012A to SC-012C](tasks/SC-012.md) |
 | [SC-013](#sc-013) | 1 | Validate a two-hour transcription session | [SC-013A to SC-013B](tasks/SC-013.md) |
-| [SC-014](#sc-014) | 2 | Build versioned profiles and bounded context snapshots | [SC-014A to SC-014C](tasks/SC-014.md) |
+| [SC-014](#sc-014) | 2 | Build versioned profiles and bounded context snapshots | [SC-014A through SC-014D](tasks/SC-014.md) |
 | [SC-015](#sc-015) | 2 | Implement the streaming generation adapter | [SC-015A to SC-015C](tasks/SC-015.md) |
 | [SC-016](#sc-016) | 2 | Coordinate cancellation and request priority | Standalone leaf |
 | [SC-017](#sc-017) | 2 | Integrate the overlay and global commands | [SC-017A to SC-017C](tasks/SC-017.md) |
@@ -360,7 +371,7 @@ Expected owned areas: `src/Sidecue.Infrastructure/Transcription/`, `tests/Sidecu
 
 **Connect capture to durable live transcription**
 
-Phase: 1. Dependencies: SC-003, SC-007, SC-008, SC-009. Required gates: G0.
+Phase 1. All children require SC-007. Local routing also uses SC-008B and SC-009G. Integrated composition, recovery and the headset run in SC-010A/B/C require full SC-003, SC-007, SC-008, SC-009 and G0.
 
 Scope:
 
@@ -388,7 +399,7 @@ Expected owned areas: `src/Sidecue.Application/Capture/`, `src/Sidecue.Applicati
 
 **Build diagnostics and the minimal transcript dashboard**
 
-Phase: 1. Dependencies: SC-007, SC-010. Required gates: none beyond task dependencies.
+Phase 1. All children require SC-007. SC-011D uses the local transcript feed from SC-010D. SC-011A/B/C and feature completion require full SC-010.
 
 Scope:
 
@@ -470,7 +481,7 @@ Expected owned areas: `docs/evidence/SC-013/`, `tests/Sidecue.Replay.Tests/`, `t
 
 **Build versioned profiles and bounded context snapshots**
 
-Phase: 2. Local profile storage uses SC-001 and SC-008D. SC-014B, SC-014C and feature completion require full SC-008. Required gates: none beyond task dependencies. [Sequencing decision](DECISIONS.md#adr-015-local-assistance-profile-storage)
+Phase 2. All children require SC-001 and SC-008D. SC-014D uses SC-014A profiles with frozen synthetic transcripts. SC-014B, SC-014C and feature completion require full SC-008. [Local profile storage](DECISIONS.md#adr-015-local-assistance-profile-storage) and [context sequencing](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
 Scope:
 
@@ -496,7 +507,7 @@ Expected owned areas: `src/Sidecue.Application/Context/`, `src/Sidecue.Infrastru
 
 **Implement the streaming generation adapter**
 
-Phase: 2. Dependencies: SC-001, SC-014. Required gates: none beyond task dependencies.
+Phase 2. All children require SC-001 and SC-014D. SC-015A/B use a fixture transport. SC-015C and feature completion require full SC-014 and the enabled live-provider run.
 
 Scope:
 

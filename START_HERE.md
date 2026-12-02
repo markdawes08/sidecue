@@ -6,7 +6,7 @@ This is the repository entry point for implementing Sidecue. The current user ta
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT_STATE.md](docs/PROJECT_STATE.md), then run `powershell -NoProfile -File tools/show-task.ps1`. It reads the authoritative [backlog](tasks/backlog.json) and prints one executable task with its parent acceptance. Use `-Id SC-001A` for a specific leaf or `-Id SC-001` for that parent's next eligible child. Inspect the working tree and external prerequisites before claiming it. Planning/review requests stay within their requested scope. Do not initialize a nested Git repository or overwrite unrelated work.
 
-SC-000 establishes the C# solution and deterministic test entry point. See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for SDK setup, build, test and run commands. Prove native capture, window exclusion, encryption, and packaging in phase 0 before expanding the product interface. The separate repository-only check is `powershell -NoProfile -File tools/check-repository.ps1`; it does not build or test the product.
+SC-000 establishes the C# solution and deterministic test entry point. See [DEVELOPMENT.md](docs/DEVELOPMENT.md) for SDK setup, build, test and run commands. For work on the development PC, follow the [local development blocks](docs/IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc). Phase 0 still requires real capture, window exclusion, encryption and packaging evidence. Run `powershell -NoProfile -File tools/check-repository.ps1` to check repository structure.
 
 Add `-Owner <agent-id>` to the task viewer when resuming claimed work. Automatic selection otherwise considers only unowned leaves; an explicit ID reports an ownership conflict rather than taking another agent's task.
 
@@ -28,7 +28,7 @@ The viewer also lists blocked leaves so they remain visible when other work is s
 
 One prompt defaults to one dependency-ready leaf, its focused checks, evidence and handoff. A group such as SC-001 is a completion checkpoint; it is not permission to implement all children. Complete the selected leaf, reconcile parent status, and stop. Continue to another leaf only when the user explicitly requests multiple blocks or broader work. This still requires finishing the selected implementation, not stopping after a plan.
 
-The existing feature-level acceptance and gate dependencies are unchanged. A child never depends on its own parent; it inherits the parent's upstream prerequisites and depends on earlier children where required. A parent cannot finish while any child or original acceptance evidence is pending. Read the full rules in [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
+Every child inherits the prerequisites common to its group. Integration and verification children also carry the dependencies and gates needed for their real runs. A parent can finish only when every child is done and its original acceptance has evidence. Read the full rules in [IMPLEMENTATION_PLAN.md](docs/IMPLEMENTATION_PLAN.md).
 
 Independent agents may work in parallel with distinct task/file ownership. A coordinator owns shared contracts, dependency changes, migrations, and final integration. Tasks that change the same contract should be sequenced or explicitly coordinated. An integrator, not each worker simultaneously, should reconcile backlog updates.
 

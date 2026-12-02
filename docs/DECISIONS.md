@@ -18,7 +18,8 @@ Status applies to a design decision, not to implementation or test completion. T
 | ADR-012 | Baseline clarification | Native/provider checks require real evidence | Mock tests do not close Windows or quality gates |
 | [ADR-013](#adr-013-local-transcript-storage-development) | Adopted | Build the transcript schema and writer against the reviewed local encrypted store | Full SC-004 evidence is required at SC-008C |
 | [ADR-014](#adr-014-local-screenshot-prototype-development) | Adopted | Develop the screenshot prototype with the local window policy | Full SC-002 evidence is required at SC-005C |
-| [ADR-015](#adr-015-local-assistance-profile-storage) | Adopted | Build profile storage against the reviewed local encrypted store | Transcript context and SC-014 completion still require full SC-008 |
+| [ADR-015](#adr-015-local-assistance-profile-storage) | Adopted | Build profile storage against the reviewed local encrypted store | Store-backed context and SC-014 completion require full SC-008 |
+| [ADR-016](#adr-016-development-on-the-current-windows-pc) | Adopted | Develop transcript routing, presentation, context and generation through existing interfaces with synthetic fixtures | Production integration and milestone sign-off require their original external evidence |
 
 ## ADR-013 Local transcript storage development
 
@@ -37,6 +38,14 @@ SC-005E exercises picker dismissal from the local prototype on one display. SC-0
 Adopted November 28, 2026. SC-014A stores profile settings by version without reading transcript content. SC-008B provides the encrypted migration chain and serialized writer. SC-008D demonstrated rollback and recovery against the reviewed native candidate. Use that exact candidate with disposable synthetic data to implement and test the profile migration and store locally. [Writer evidence](evidence/SC-008B/2026-11-27.md) · [Interruption evidence](evidence/SC-008D/2026-11-27.md)
 
 SC-014B and SC-014C retain full SC-008 as an explicit prerequisite, so they and the SC-014 parent remain pending until clean-environment and transcript proof are complete. If that proof requires a different native binary or storage behavior, repeat the affected profile migration and storage tests. Profile code does not enter application startup or provider integration in SC-014A.
+
+## ADR-016 Development on the current Windows PC
+
+Adopted December 2, 2026. The selector had exhausted its eligible tasks while a physical display check, a USB headset run, independent Windows storage verification and a configured Deepgram run were pending. The application already has capture and transcriber interfaces, a receipt-based session store, a lifecycle coordinator, a transcript projection and versioned assistance profiles. Each can accept synthetic input on the development PC. [Lifecycle evidence](evidence/SC-007/2026-11-10.md), [transcript writer](evidence/SC-008B/2026-11-27.md), [speech projection](evidence/SC-009G/2026-12-02.md) and [profile storage](evidence/SC-014A/2026-11-28.md)
+
+Use those interfaces to build the product path once. Inject synthetic capture, transport or storage at its boundaries in tests. SC-010D/E/F develop bounded routing, lifecycle fences and recovery. SC-011D consumes the published transcript in a WPF test host. Independently, SC-014D assembles transcript-only context from frozen inputs. SC-015A/B use that context to exercise the generation adapter locally. Fixtures stay in test code. This changes sequencing only and requires no runtime mode, schema migration or new provider.
+
+SC-010A/B/C still require G0 and full capture, storage, lifecycle and speech prerequisites. SC-011A/B/C require full SC-010. SC-014B/C require full SC-008, including the independent Windows evidence retained under ADR-013 and ADR-015. SC-015C requires full SC-014 and an explicitly enabled live test. All five phase gates retain their original evidence. If a real adapter or environment disproves a fixture assumption, correct the shared path and rerun the affected fixture and integration case before closing its feature. The [implementation plan](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) maps each local block to its integration work.
 
 ## Selections to resolve during implementation
 
