@@ -245,7 +245,7 @@ internal static class Program
     {
         var lastPosition = Position(request, pcm.Length / BytesPerSample);
         bool valid = true, live = false, draining = false, stopped = false;
-        int partials = 0, finals = 0, boundaries = 0, gaps = 0, degraded = 0;
+        int partials = 0, retractions = 0, finals = 0, boundaries = 0, gaps = 0, degraded = 0;
         EventErrorCategory? error = null;
         var frames = FramesAsync(request, pcm, pace: true, cancellationToken);
         await foreach (var item in transcriber.TranscribeAsync(request, frames, cancellationToken).ConfigureAwait(false))
@@ -273,6 +273,10 @@ internal static class Program
                     valid &= live && InRange(partial.Interval.Start) && InRange(partial.Interval.End);
                     partials++;
                     break;
+                case PartialSegmentRetraction:
+                    valid &= live;
+                    retractions++;
+                    break;
                 case FinalSegment final:
                     valid &= live && !string.IsNullOrWhiteSpace(final.Text) &&
                         final.Intervals.All(interval => InRange(interval.Start) && InRange(interval.End));
@@ -293,7 +297,7 @@ internal static class Program
 
         bool success = valid && live && draining && stopped && finals > 0 && gaps == 0;
         Console.WriteLine(FormattableString.Invariant(
-            $"{label} result={(success ? "pass" : "fail")} live={live} draining={draining} stopped={stopped} partials={partials} finals={finals} boundaries={boundaries} gaps={gaps} degraded={degraded} error={error?.ToString() ?? "none"}"));
+            $"{label} result={(success ? "pass" : "fail")} live={live} draining={draining} stopped={stopped} partials={partials} retractions={retractions} finals={finals} boundaries={boundaries} gaps={gaps} degraded={degraded} error={error?.ToString() ?? "none"}"));
         return success;
 
         bool InRange(TimelinePosition position) => position.TimelineEpoch == request.StreamStart.TimelineEpoch &&

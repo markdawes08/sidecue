@@ -61,6 +61,21 @@ public sealed record PartialSegment : TranscriptEvent
     public ImmutableArray<WordSpeakerSpan> SpeakerSpans { get; }
 }
 
+/// <summary>Withdraws a provisional segment without creating a finalized transcript record.</summary>
+public sealed record PartialSegmentRetraction : TranscriptEvent
+{
+    public PartialSegmentRetraction(TranscriptEventHeader header, SegmentId segmentId, SegmentRevision revision)
+        : base(header)
+    {
+        ContractGuard.Guid(segmentId.Value, nameof(segmentId));
+        SegmentId = segmentId;
+        Revision = revision;
+    }
+
+    public SegmentId SegmentId { get; }
+    public SegmentRevision Revision { get; }
+}
+
 public sealed record FinalSegment : TranscriptEvent
 {
     public FinalSegment(TranscriptEventHeader header, SegmentId segmentId, SegmentRevision revision,

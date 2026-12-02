@@ -199,7 +199,12 @@ public sealed class DeepgramEventNormalizer
         // Map every required point before mutating any identity/revision state.
         segments.TryGetValue(start, out Segment? knownSegment);
         bool emptyFinalForPartial = final && text.Length == 0 && duration > 0 && knownSegment?.PendingPartial is not null;
-        SentAudioRange? range = text.Length != 0 || emptyFinalForPartial ? MapRange(start, end) : null;
+        bool emptyFinalReplay = final && text.Length == 0 && duration > 0 && knownSegment?.Retraction is not null;
+        string? emptyFingerprint = emptyFinalForPartial || emptyFinalReplay
+            ? Fingerprint(start, duration, final, alternative) : null;
+        if (emptyFinalReplay && emptyFingerprint != knownSegment!.RetractionFingerprint)
+            throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
+        SentAudioRange? range = text.Length != 0 || emptyFinalForPartial || emptyFinalReplay ? MapRange(start, end) : null;
         if (range is not null && (range.SupportedIntervals.Count == 0 || (!final && (range.SupportedIntervals.Count != 1 || range.ContainsUncertainSend))))
             throw new DeepgramProtocolException(DeepgramProtocolError.UnsupportedTiming);
         decimal boundaryTime = lastWordEnd ?? end;
@@ -222,13 +227,13 @@ public sealed class DeepgramEventNormalizer
             if (replay is null && (segment.IsFinalized || start < finalizedThrough))
                 throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
         }
-        if (range is not null && replay is null && segments.Any(entry => entry.Key != start &&
+        if (range is not null && replay is null && !emptyFinalReplay && segments.Any(entry => entry.Key != start &&
             entry.Value.PendingPartial is { } pending && entry.Key < end && start < pending.ProviderEnd))
             throw new DeepgramProtocolException(DeepgramProtocolError.Conflict);
 
         bool partialTimingUnknown = segment is not null && !final && range!.Certainty == TimingCertainty.Unknown;
         bool newBoundary = boundary is not null && !boundaries.ContainsKey(boundaryTime);
-        int additional = (segment is not null && replay is null ? 1 : 0) +
+        int additional = (segment is not null && replay is null ? 1 : 0) + (emptyFinalForPartial ? 1 : 0) +
             (incompleteSpeakerSpans && replay is null ? 1 : 0) + (partialTimingUnknown && replay is null ? 1 : 0) +
             (newBoundary ? (boundary!.Certainty == TimingCertainty.Unknown ? 2 : 1) : 0);
         EnsureCapacity(additional);
@@ -242,6 +247,8 @@ public sealed class DeepgramEventNormalizer
             if (incompleteSpeakerSpans) PreflightId(Id("speaker-coverage", key), pendingIds);
             if (partialTimingUnknown) PreflightId(Id("partial-timing", key), pendingIds);
         }
+        if (emptyFinalForPartial)
+            PreflightId(Id("retraction", $"{Exact(start)}:{knownSegment!.NextRevision}"), pendingIds);
         if (newBoundary)
         {
             PreflightId(Id("boundary", Exact(boundaryTime)), pendingIds);
@@ -249,13 +256,18 @@ public sealed class DeepgramEventNormalizer
                 PreflightId(Id("boundary-timing", Exact(boundaryTime)), pendingIds);
         }
         if (isNewSegment) segments.Add(start, segment!);
-        // An empty final resolves its matching hypothesis without producing a transcript event.
+        // An empty final withdraws the matching hypothesis without creating a durable final.
         if (emptyFinalForPartial)
         {
+            long revision = knownSegment!.NextRevision++;
+            var header = NewHeader("retraction", $"{Exact(start)}:{revision}");
+            knownSegment.Retraction = new PartialSegmentRetraction(header, knownSegment.Id, new SegmentRevision(revision));
+            knownSegment.RetractionFingerprint = emptyFingerprint;
             knownSegment!.FinalizeWindow();
             finalizedThrough = Math.Max(finalizedThrough, end);
         }
         var events = new List<TranscriptEvent>(3);
+        if (emptyFinalForPartial || emptyFinalReplay) events.Add(knownSegment!.Retraction!);
         if (segment is not null)
         {
             if (replay is null)
@@ -577,6 +589,8 @@ public sealed class DeepgramEventNormalizer
         public bool IsFinalized { get; private set; }
         public (decimal ProviderEnd, TimelineInterval Interval)? PendingPartial { get; set; }
         public Dictionary<string, Replay> Replays { get; } = [];
+        public PartialSegmentRetraction? Retraction { get; set; }
+        public string? RetractionFingerprint { get; set; }
 
         public void FinalizeWindow()
         {

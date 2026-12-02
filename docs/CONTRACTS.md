@@ -100,6 +100,7 @@ Every event carries `ContractVersion`, `SessionId`, `SourceId`, `StreamEpoch`, a
 | Event | Required payload and behavior |
 |---|---|
 | `PartialSegment` | Segment ID/revision, time interval, text, provisional speaker key. Replaces that segment's older partial. |
+| `PartialSegmentRetraction` | Segment ID/revision. Clears provisional text at or below that revision without writing a final transcript record. |
 | `FinalSegment` | Segment ID/revision, mapped interval(s), timing certainty, text, source/speaker provenance. Enters the durable write path. |
 | `FinalAmendment` | Higher revision plus the exact finalized revision it amends. Used only when adapter semantics explicitly support corrections. |
 | `UtteranceBoundary` | Last relevant offset; does not itself finalize text. |
@@ -112,7 +113,7 @@ The transcript reducer applies these rules:
 
 1. Duplicate `(source, epoch, EventId)` with the same payload fingerprint is a no-op.
 2. Reuse of an event ID with different content is a protocol conflict and visible diagnostic, not silent overwrite.
-3. A lower/equal partial revision cannot replace a newer one. A late partial cannot demote a finalized segment.
+3. A lower/equal partial revision cannot replace a newer one or a retraction. A late partial cannot demote a finalized segment. A stale retraction cannot clear a newer partial.
 4. The first accepted final revision commits once. Replayed final revisions are idempotent.
 5. A different final value requires an explicit amendment and preserves revision history.
 6. Durable transcript changes receive a new `TranscriptCommitVersion` in the same transaction.

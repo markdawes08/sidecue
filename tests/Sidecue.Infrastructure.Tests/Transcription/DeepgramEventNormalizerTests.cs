@@ -37,6 +37,70 @@ public sealed class DeepgramEventNormalizerTests
     }
 
     [Fact]
+    public void EmptyFinalRetractsOnlyMatchingPartialAndReplaysWithStableIdentity()
+    {
+        const string emptyFinal = """
+            {"type":"Results","channel_index":[0,1],"start":0,"duration":0.5,"is_final":true,
+             "channel":{"alternatives":[{"transcript":""}]}}
+            """;
+        const string otherPartial = """
+            {"type":"Results","channel_index":[0,1],"start":1,"duration":0.5,"is_final":false,
+             "channel":{"alternatives":[{"transcript":"Other synthetic partial"}]}}
+            """;
+        var normalizer = NewNormalizer();
+        Confirm(normalizer, 0, 0);
+        Confirm(normalizer, 1, 1_000_000);
+        var first = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(Fixture("partial_initial"))));
+        var other = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(otherPartial)));
+
+        var retraction = Assert.IsType<PartialSegmentRetraction>(Assert.Single(normalizer.Normalize(emptyFinal)));
+        const string reordered = """
+            {"channel":{"alternatives":[{"transcript":""}]},"is_final":true,"duration":0.50,
+             "start":0.0,"channel_index":[0,1],"type":"Results"}
+            """;
+        var replay = Assert.IsType<PartialSegmentRetraction>(Assert.Single(normalizer.Normalize(reordered)));
+        var latePartial = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(Fixture("partial_initial"))));
+        var otherReplay = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(otherPartial)));
+
+        Assert.Equal(first.SegmentId, retraction.SegmentId);
+        Assert.Equal(first.Header.Source, retraction.Header.Source);
+        Assert.True(retraction.Revision.Value > first.Revision.Value);
+        Assert.NotEqual(first.Header.EventId, retraction.Header.EventId);
+        Assert.Equal((retraction.Header, retraction.SegmentId, retraction.Revision),
+            (replay.Header, replay.SegmentId, replay.Revision));
+        Assert.Equal((first.Header, first.SegmentId, first.Revision),
+            (latePartial.Header, latePartial.SegmentId, latePartial.Revision));
+        Assert.NotEqual(first.SegmentId, other.SegmentId);
+        Assert.Equal((other.Header, other.SegmentId, other.Revision),
+            (otherReplay.Header, otherReplay.SegmentId, otherReplay.Revision));
+        var conflict = Assert.Throws<DeepgramProtocolException>(() =>
+            normalizer.Normalize(emptyFinal.Replace("0.5", "0.4", StringComparison.Ordinal)));
+        Assert.Equal(DeepgramProtocolError.Conflict, conflict.Error);
+    }
+
+    [Fact]
+    public void EmptyFinalBeyondSentAudioDoesNotConsumePendingPartial()
+    {
+        const string invalid = """
+            {"type":"Results","channel_index":[0,1],"start":0,"duration":2,"is_final":true,
+             "channel":{"alternatives":[{"transcript":""}]}}
+            """;
+        const string valid = """
+            {"type":"Results","channel_index":[0,1],"start":0,"duration":0.5,"is_final":true,
+             "channel":{"alternatives":[{"transcript":""}]}}
+            """;
+        var normalizer = NewNormalizer();
+        Confirm(normalizer, 0, 0);
+        var partial = Assert.IsType<PartialSegment>(Assert.Single(normalizer.Normalize(Fixture("partial_initial"))));
+
+        var error = Assert.Throws<DeepgramProtocolException>(() => normalizer.Normalize(invalid));
+        Assert.Equal(DeepgramProtocolError.UnsupportedTiming, error.Error);
+        var retraction = Assert.IsType<PartialSegmentRetraction>(Assert.Single(normalizer.Normalize(valid)));
+        Assert.Equal(partial.SegmentId, retraction.SegmentId);
+        Assert.Equal(partial.Revision.Value + 1, retraction.Revision.Value);
+    }
+
+    [Fact]
     public void DuplicateFinalReusesIdentityButIdenticalLaterWordsAreDistinct()
     {
         var normalizer = NewNormalizer();

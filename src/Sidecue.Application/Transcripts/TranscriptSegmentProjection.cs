@@ -11,6 +11,7 @@ public sealed class TranscriptSegmentProjection
 {
     private readonly SourceIdentity source;
     private readonly SegmentId segmentId;
+    private SegmentRevision? retractedRevision;
 
     public TranscriptSegmentProjection(SourceIdentity source, SegmentId segmentId)
     {
@@ -33,6 +34,7 @@ public sealed class TranscriptSegmentProjection
         ArgumentNullException.ThrowIfNull(partial);
         RequireSameSegment(partial.Header.Source, partial.SegmentId, nameof(partial));
         if (CommittedRevision is not null ||
+            (retractedRevision is { } retracted && partial.Revision.Value <= retracted.Value) ||
             (Partial is { } current && partial.Revision.Value <= current.Revision.Value))
         {
             return false;
@@ -40,6 +42,21 @@ public sealed class TranscriptSegmentProjection
 
         Partial = partial;
         return true;
+    }
+
+    /// <summary>Clears a retracted provisional revision and ignores late older revisions.</summary>
+    public void ObserveRetraction(PartialSegmentRetraction retraction)
+    {
+        ArgumentNullException.ThrowIfNull(retraction);
+        RequireSameSegment(retraction.Header.Source, retraction.SegmentId, nameof(retraction));
+        if (retractedRevision is not { } current || retraction.Revision.Value > current.Value)
+        {
+            retractedRevision = retraction.Revision;
+        }
+        if (Partial is { } partial && partial.Revision.Value <= retraction.Revision.Value)
+        {
+            Partial = null;
+        }
     }
 
     public void ObserveCommitted(CommittedTranscriptEntry entry)

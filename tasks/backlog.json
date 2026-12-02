@@ -2673,6 +2673,7 @@
         "SC-009D",
         "SC-009E",
         "SC-009F",
+        "SC-009G",
         "SC-009C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -2858,6 +2859,28 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-009G",
+      "phase": 1,
+      "title": "Retract provisional speech after an empty provider final",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-009",
+      "depends_on": ["SC-001", "SC-009A", "SC-009F"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-009.md",
+      "scope": ["Propagate an empty final as an explicit provisional-segment retraction and apply it to the live projection."],
+      "acceptance": ["The affected provisional segment clears without creating a durable final. Duplicate or late partials cannot resurrect it, and unrelated segments remain intact."],
+      "validation": ["Use deterministic Deepgram events and projection tests for matching empty final, replay, ordering and source/epoch isolation."],
+      "owned_areas": ["src/Sidecue.Core/Contracts/", "src/Sidecue.Application/Transcripts/", "src/Sidecue.Infrastructure/Transcription/", "tests/Sidecue.Infrastructure.Tests/Transcription/", "tests/Sidecue.Replay.Tests/Transcripts/", "tests/Sidecue.DeepgramProbe/", "docs/evidence/SC-009G/"],
+      "out_of_scope": ["Capture integration and live provider verification remain on SC-010 and SC-009C."],
+      "prerequisites": ["The existing offline transcriber fixtures and .NET SDK."],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {"scope": [2], "acceptance": [1], "validation": [1]},
+      "evidence": ["docs/evidence/SC-009G/2026-12-02.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-009C",
       "phase": 1,
       "title": "Verify the enabled speech provider with synthetic audio",
@@ -2869,7 +2892,8 @@
         "SC-009B",
         "SC-009D",
         "SC-009E",
-        "SC-009F"
+        "SC-009F",
+        "SC-009G"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-009.md",
@@ -3025,7 +3049,8 @@
       "evidence": [],
       "follow_ups": [
         "Adapt the active-opening Windows capture run to the lifecycle's inert lease and synchronous nonblocking capture/upload fence; verify pause/end races using the composed pipeline.",
-        "Allocate disjoint speech epoch ranges across capture runs for one logical source, route capture-status gaps, and resolve the enabled Deepgram credential from current-user DPAPI for the pinned runtime configuration."
+        "Allocate disjoint speech epoch ranges across capture runs for one logical source, route capture-status gaps, and resolve the enabled Deepgram credential from current-user DPAPI for the pinned runtime configuration.",
+        "Route PartialSegmentRetraction to the corresponding live segment projection and keep it out of durable transcript writes. Verify ordering and late replay through the composed pipeline."
       ],
       "blockers": [],
       "owner": null

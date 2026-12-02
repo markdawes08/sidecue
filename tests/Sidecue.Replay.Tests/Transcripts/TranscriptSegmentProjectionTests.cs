@@ -57,6 +57,56 @@ public sealed class TranscriptSegmentProjectionTests
         Assert.Equal(amendment.Revision, projection.CommittedRevision);
     }
 
+    [Fact]
+    public void RetractionClearsOnlyCoveredPartialsAndFencesLateReplays()
+    {
+        var projection = new TranscriptSegmentProjection(Source, Segment);
+        var unrelatedSegment = new SegmentId(new Guid("55555555-5555-5555-5555-555555555555"));
+        var other = new TranscriptSegmentProjection(Source, unrelatedSegment);
+        var otherPartial = new PartialSegment(Header(Source, 1), unrelatedSegment, new SegmentRevision(1),
+            Interval, "Other segment.");
+        Assert.True(other.TryApplyPartial(otherPartial));
+        Assert.True(projection.TryApplyPartial(Partial(Source, 2, 2, "Provisional.")));
+        var retraction = new PartialSegmentRetraction(Header(Source, 3), Segment, new SegmentRevision(3));
+
+        projection.ObserveRetraction(retraction);
+        projection.ObserveRetraction(retraction);
+        Assert.Null(projection.Partial);
+        Assert.Null(projection.CommittedRevision);
+        Assert.Same(otherPartial, other.Partial);
+        Assert.False(projection.TryApplyPartial(Partial(Source, 4, 2, "Late older partial.")));
+        Assert.False(projection.TryApplyPartial(Partial(Source, 5, 3, "Late equal partial.")));
+
+        var newer = Partial(Source, 6, 4, "Newer partial.");
+        Assert.True(projection.TryApplyPartial(newer));
+        projection.ObserveRetraction(retraction);
+        Assert.Same(newer, projection.Partial);
+        projection.ObserveRetraction(new PartialSegmentRetraction(Header(Source, 7), Segment, new SegmentRevision(1)));
+        Assert.Same(newer, projection.Partial);
+        projection.ObserveRetraction(new PartialSegmentRetraction(Header(Source, 8), Segment, new SegmentRevision(4)));
+        Assert.Null(projection.Partial);
+        Assert.False(projection.TryApplyPartial(Partial(Source, 9, 4, "Replayed newer partial.")));
+    }
+
+    [Fact]
+    public void RetractionRespectsSegmentAndSourceIdentity()
+    {
+        var projection = new TranscriptSegmentProjection(Source, Segment);
+        var partial = Partial(Source, 1, 1, "Provisional.");
+        Assert.True(projection.TryApplyPartial(partial));
+        var nextEpoch = new SourceIdentity(Source.SessionId, Source.SourceId, new StreamEpoch(1));
+        var otherSource = new SourceIdentity(Source.SessionId,
+            new SourceId(new Guid("66666666-6666-6666-6666-666666666666")), Source.StreamEpoch);
+        var otherSegment = new SegmentId(new Guid("55555555-5555-5555-5555-555555555555"));
+        Assert.Throws<ArgumentException>(() => projection.ObserveRetraction(
+            new PartialSegmentRetraction(Header(nextEpoch, 2), Segment, new SegmentRevision(2))));
+        Assert.Throws<ArgumentException>(() => projection.ObserveRetraction(
+            new PartialSegmentRetraction(Header(otherSource, 3), Segment, new SegmentRevision(2))));
+        Assert.Throws<ArgumentException>(() => projection.ObserveRetraction(
+            new PartialSegmentRetraction(Header(Source, 4), otherSegment, new SegmentRevision(2))));
+        Assert.Same(partial, projection.Partial);
+    }
+
     private static PartialSegment Partial(SourceIdentity source, int eventNumber, long revision, string text) =>
         new(Header(source, eventNumber), Segment, new SegmentRevision(revision), Interval, text);
 

@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.WebSockets;
 using System.Runtime.CompilerServices;
 using System.Threading.Channels;
+using Sidecue.Application.Transcripts;
 using Sidecue.Core.Contracts;
 using Sidecue.Infrastructure.Transcription;
 using Xunit;
@@ -320,6 +321,27 @@ public sealed class DeepgramStreamingTranscriberTests
         var events = await DrainWithResponsesAsync(true, responses);
 
         Assert.Equal(finalCount, events.OfType<FinalSegment>().Count());
+        Assert.Empty(events.OfType<TranscriptGap>());
+        Assert.Equal(TranscriptionStreamState.Stopped, Assert.IsType<StreamStatus>(events[^1]).State);
+    }
+
+    [Fact]
+    public async Task EmptyFinalRetractsTheVisiblePartialThroughTheStreamingContract()
+    {
+        var events = await DrainWithResponsesAsync(true, Interim, EmptyFinal, EmptyFinal, Interim);
+        var partials = events.OfType<PartialSegment>().ToArray();
+        var retractions = events.OfType<PartialSegmentRetraction>().ToArray();
+        Assert.Equal(2, partials.Length);
+        Assert.Equal(2, retractions.Length);
+        Assert.Equal(retractions[0], retractions[1]);
+        Assert.Throws<ArgumentException>(() => new TranscriptWrite(ContractVersion.Current, retractions[0]));
+
+        var projection = new TranscriptSegmentProjection(partials[0].Header.Source, partials[0].SegmentId);
+        Assert.True(projection.TryApplyPartial(partials[0]));
+        projection.ObserveRetraction(retractions[0]);
+        Assert.Null(projection.Partial);
+        Assert.False(projection.TryApplyPartial(partials[1]));
+        Assert.Empty(events.OfType<FinalSegment>());
         Assert.Empty(events.OfType<TranscriptGap>());
         Assert.Equal(TranscriptionStreamState.Stopped, Assert.IsType<StreamStatus>(events[^1]).State);
     }
