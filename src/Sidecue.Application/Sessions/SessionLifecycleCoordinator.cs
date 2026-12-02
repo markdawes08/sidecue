@@ -353,8 +353,11 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                     using var drainCancellation = new CancellationTokenSource();
                     Task<DrainOutcome> draining = effects.StopAndDrainAsync(session, cutoff!, drainTimeout, drainCancellation.Token);
                     DrainOutcome outcome;
-                    try { outcome = await draining.WaitAsync(drainTimeout, CancellationToken.None).ConfigureAwait(false); }
+                    // Give a cooperative effect a short scheduling grace to report its already-expired
+                    // deadline. The effect must fence results at the deadline itself.
+                    try { outcome = await draining.WaitAsync(drainTimeout + TimeSpan.FromMilliseconds(50), CancellationToken.None).ConfigureAwait(false); }
                     catch (TimeoutException) { Cancel(drainCancellation); _ = ObserveDrainAsync(draining); throw; }
+                    catch (TranscriptWriteUnresolvedException) { failure = EventErrorCategory.StorageUnavailable; throw; }
                     failure = EventErrorCategory.StorageUnavailable;
                     Task finalization;
                     lock (activation)

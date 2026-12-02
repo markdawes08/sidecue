@@ -1,0 +1,159 @@
+using System.Collections.Immutable;
+using Sidecue.Core.Contracts;
+
+namespace Sidecue.Application.Transcripts;
+
+/// <summary>Cooperating capture and speech adapters use this gate at acquisition and upload boundaries.</summary>
+public sealed class TranscriptUploadGate
+{
+    private GateState state = new(false, false, false, null, [], [], []);
+    private const int MaximumIntervals = 4096;
+
+    /// <summary>True only while acquisition is permitted for this capture epoch.</summary>
+    public bool IsCapturing => Volatile.Read(ref state).Active;
+
+    internal void BindSources(IEnumerable<SourceIdentity> sources) =>
+        Update(value => value with { Sources = sources.ToImmutableArray() });
+
+    internal void Activate() => Update(value => value with { Active = true });
+
+    internal void Fence(TimelinePosition cutoff)
+    {
+        ArgumentNullException.ThrowIfNull(cutoff);
+        Update(value => value with { Active = false, Cutoff = value.Cutoff ?? cutoff });
+    }
+
+    internal void Seal() => Update(value => value with { Active = false, Sealed = true });
+    internal bool HasUnconfirmedWrite => Volatile.Read(ref state).Writing;
+
+    internal bool TryBeginWrite(TranscriptEvent value)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            if (current.Writing || !Accept(value, current)) return false;
+            var next = current with { Writing = true };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return true;
+        }
+    }
+
+    internal void ConfirmWrite() => Update(value => value with { Writing = false });
+
+    /// <summary>Atomically admits an upload at the transport's actual send boundary.</summary>
+    /// <remarks>The transport must call this immediately as it starts its send, and confirm only a completed send.</remarks>
+    public bool TryBeginUpload(AudioFrameMetadata frame, out TranscriptUploadAdmission? admission)
+    {
+        ArgumentNullException.ThrowIfNull(frame);
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            if (!current.Active || current.Sealed || !current.Sources.Contains(frame.Source) ||
+                current.Pending.Length >= MaximumIntervals)
+            {
+                admission = null;
+                return false;
+            }
+            var ticket = new TranscriptUploadAdmission(this, frame.Source, frame.Interval);
+            var next = current with { Pending = current.Pending.Add(ticket) };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current))
+            {
+                admission = ticket;
+                return true;
+            }
+        }
+    }
+
+    internal void Confirm(TranscriptUploadAdmission admission)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            if (!current.Pending.Contains(admission)) return;
+            int previous = -1;
+            for (int index = current.Confirmed.Length - 1; index >= 0; index--)
+            {
+                if (current.Confirmed[index].Source == admission.Source) { previous = index; break; }
+            }
+            var confirmed = current.Confirmed;
+            if (previous >= 0 && confirmed[previous].Interval.TimelineEpoch == admission.Interval.TimelineEpoch &&
+                confirmed[previous].Interval.End.Offset == admission.Interval.Start.Offset)
+            {
+                confirmed = confirmed.SetItem(previous, new ConfirmedUpload(admission.Source,
+                    new TimelineInterval(confirmed[previous].Interval.Start, admission.Interval.End)));
+            }
+            else
+            {
+                if (confirmed.Length >= MaximumIntervals)
+                    throw new InvalidOperationException("The confirmed upload interval limit was reached.");
+                confirmed = confirmed.Add(new ConfirmedUpload(admission.Source, admission.Interval));
+            }
+            var next = current with
+            {
+                Pending = current.Pending.Remove(admission),
+                Confirmed = confirmed
+            };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return;
+        }
+    }
+
+    internal bool Accept(TranscriptEvent value) => Accept(value, Volatile.Read(ref state));
+
+    private static bool Accept(TranscriptEvent value, GateState current)
+    {
+        if (current.Sealed || !current.Sources.Contains(value.Header.Source)) return false;
+        IEnumerable<TimelineInterval> intervals = value switch
+        {
+            FinalSegment final => final.Intervals,
+            FinalAmendment amendment => amendment.Intervals,
+            PartialSegment partial => [partial.Interval],
+            _ => []
+        };
+        foreach (var interval in intervals)
+        {
+            if (current.Cutoff is { } cutoff &&
+                (interval.TimelineEpoch != cutoff.TimelineEpoch || interval.End.Offset.Value > cutoff.Offset.Value))
+                return false;
+            long supportedUntil = interval.Start.Offset.Value;
+            foreach (var sent in current.Confirmed.Where(item => item.Source == value.Header.Source &&
+                         item.Interval.TimelineEpoch == interval.TimelineEpoch)
+                         .OrderBy(item => item.Interval.Start.Offset.Value))
+            {
+                if (sent.Interval.Start.Offset.Value > supportedUntil) break;
+                supportedUntil = Math.Max(supportedUntil, sent.Interval.End.Offset.Value);
+                if (supportedUntil >= interval.End.Offset.Value) break;
+            }
+            if (supportedUntil < interval.End.Offset.Value) return false;
+        }
+        return true;
+    }
+
+    private void Update(Func<GateState, GateState> update)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            var next = update(current);
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return;
+        }
+    }
+
+    private sealed record ConfirmedUpload(SourceIdentity Source, TimelineInterval Interval);
+    private sealed record GateState(bool Active, bool Sealed, bool Writing, TimelinePosition? Cutoff,
+        ImmutableArray<SourceIdentity> Sources, ImmutableArray<TranscriptUploadAdmission> Pending,
+        ImmutableArray<ConfirmedUpload> Confirmed);
+}
+
+/// <summary>A send admitted before a fence. Confirm only after the transport reports a successful send.</summary>
+public sealed class TranscriptUploadAdmission
+{
+    private readonly TranscriptUploadGate gate;
+    internal TranscriptUploadAdmission(TranscriptUploadGate gate, SourceIdentity source, TimelineInterval interval)
+    {
+        this.gate = gate;
+        Source = source;
+        Interval = interval;
+    }
+    internal SourceIdentity Source { get; }
+    internal TimelineInterval Interval { get; }
+    public void Confirm() => gate.Confirm(this);
+}

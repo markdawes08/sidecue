@@ -4,11 +4,13 @@ Updated December 2, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-**SC-010E** connects the synthetic transcript pipeline to the lifecycle's Pause, Resume and End fences. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-010.md#sc-010e)
+**SC-010F** connects persistence failures to RecoveryRequired and the bounded unsaved-text state. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-010.md#sc-010f)
 
-SC-010F covers failed writes and bounded unsaved text. SC-011D can consume the SC-010D output in a WPF test host. Independently, SC-014D can assemble bounded context from a frozen synthetic transcript. Its output feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+SC-011D can consume the SC-010D output in a WPF test host. Independently, SC-014D can assemble bounded context from a frozen synthetic transcript. Its output feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
 SC-010D added a bounded application pipeline from two synthetic capture runs through the transcriber and store. It publishes saved events after receipts, handles provisional retractions and retains interrupted durable events for reconciliation. The Release application suite passed 46 tests and the replay suite passed 19 tests on this PC. The production path remains unwired. The current full-history scan for finalized segments must become a targeted store lookup in SC-010A. [Pipeline evidence](evidence/SC-010D/2026-12-02.md)
+
+SC-010E connects that pipeline to the lifecycle with cooperative synthetic capture and upload gates. Pause retains the first cutoff, Resume advances the same logical sources to new epochs, and End bounds provider draining. An unresolved write at the deadline enters RecoveryRequired without finalizing. Release application tests passed 51 of 51 and replay tests passed 19 of 19. Real Windows and Deepgram adapters must adopt and verify the gate in SC-010A. SC-010F still owns unsaved-text recovery and reconciliation. [Lifecycle pipeline evidence](evidence/SC-010E/2026-12-02.md)
 
 ## What exists
 

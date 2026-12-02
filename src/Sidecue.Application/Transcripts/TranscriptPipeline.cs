@@ -89,7 +89,9 @@ public sealed class TranscriptPipeline
 
     /// <summary>Runs one session. Updates are delivered in the order processed by the writer.</summary>
     public async Task RunAsync(IReadOnlyList<TranscriptPipelineSource> sources,
-        Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, CancellationToken ct)
+        Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, CancellationToken ct,
+        Func<TranscriptEvent, bool>? accept = null, SemaphoreSlim? serialization = null,
+        Func<TranscriptEvent, bool>? beginWrite = null, Action? writeConfirmed = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(publish);
@@ -129,7 +131,13 @@ public sealed class TranscriptPipeline
             await foreach (var item in events.Reader.ReadAllAsync(stop.Token).ConfigureAwait(false))
             {
                 processing = item;
-                await ProcessAsync(item, projections, publish, stop.Token).ConfigureAwait(false);
+                if (serialization is not null) await serialization.WaitAsync(stop.Token).ConfigureAwait(false);
+                try
+                {
+                    if (accept is null || accept(item))
+                        await ProcessAsync(item, projections, publish, accept, beginWrite, writeConfirmed, stop.Token).ConfigureAwait(false);
+                }
+                finally { serialization?.Release(); }
                 processing = null;
             }
             await completion.ConfigureAwait(false);
@@ -230,7 +238,9 @@ public sealed class TranscriptPipeline
 
     private async Task ProcessAsync(TranscriptEvent item,
         Dictionary<(SourceIdentity Source, SegmentId Segment), TranscriptSegmentProjection> projections,
-        Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, CancellationToken ct)
+        Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish,
+        Func<TranscriptEvent, bool>? accept, Func<TranscriptEvent, bool>? beginWrite,
+        Action? writeConfirmed, CancellationToken ct)
     {
         switch (item)
         {
@@ -254,11 +264,15 @@ public sealed class TranscriptPipeline
             case FinalSegment or FinalAmendment or TranscriptGap:
                 var write = new TranscriptWrite(ContractVersion.Current, item);
                 await publish(new(TranscriptPipelineUpdateKind.Pending, item), ct).ConfigureAwait(false);
+                if (accept is not null && !accept(item)) return;
+                if (beginWrite is not null && !beginWrite(item)) return;
                 var receipt = await store.CommitTranscriptAsync(write, ct).ConfigureAwait(false);
                 if (receipt.Source != item.Header.Source || receipt.EventId != item.Header.EventId)
                 {
                     throw new InvalidOperationException("The transcript store returned a receipt for a different event.");
                 }
+                writeConfirmed?.Invoke();
+                if (accept is not null && !accept(item)) return;
                 if (item is FinalSegment final)
                 {
                     projections.Remove((final.Header.Source, final.SegmentId));
