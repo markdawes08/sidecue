@@ -91,7 +91,10 @@ public sealed class TranscriptPipeline
     public async Task RunAsync(IReadOnlyList<TranscriptPipelineSource> sources,
         Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, CancellationToken ct,
         Func<TranscriptEvent, bool>? accept = null, SemaphoreSlim? serialization = null,
-        Func<TranscriptEvent, bool>? beginWrite = null, Action? writeConfirmed = null)
+        Func<TranscriptEvent, bool>? beginWrite = null, Action? writeConfirmed = null,
+        Func<TranscriptEvent, CancellationToken, ValueTask<bool>>? trackPending = null, Action<TranscriptEventHeader>? rejectedWrite = null,
+        bool retainInterruptedWrites = true, Action<TranscriptEvent>? discardPending = null,
+        Func<TranscriptEvent, bool>? stageEligible = null, Action? endStaging = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         ArgumentNullException.ThrowIfNull(publish);
@@ -135,7 +138,8 @@ public sealed class TranscriptPipeline
                 try
                 {
                     if (accept is null || accept(item))
-                        await ProcessAsync(item, projections, publish, accept, beginWrite, writeConfirmed, stop.Token).ConfigureAwait(false);
+                        await ProcessAsync(item, projections, publish, accept, beginWrite, writeConfirmed, discardPending, stop.Token).ConfigureAwait(false);
+                    else if (IsDurable(item)) discardPending?.Invoke(item);
                 }
                 finally { serialization?.Release(); }
                 processing = null;
@@ -158,14 +162,14 @@ public sealed class TranscriptPipeline
             stop.Cancel();
             var interrupted = ImmutableArray.CreateBuilder<TranscriptEvent>();
             var unretained = ImmutableArray.CreateBuilder<TranscriptEventHeader>();
-            if (failure is not null && IsDurable(processing)) { interrupted.Add(processing!); }
+            if (retainInterruptedWrites && failure is not null && IsDurable(processing)) { interrupted.Add(processing!); }
             while (events.Reader.TryRead(out var queued))
             {
-                if (failure is not null && IsDurable(queued)) { interrupted.Add(queued); }
+                if (retainInterruptedWrites && failure is not null && IsDurable(queued)) { interrupted.Add(queued); }
             }
             for (var index = 0; index < held.Length; index++)
             {
-                if (failure is not null && IsDurable(held[index])) { interrupted.Add(held[index]!); }
+                if (retainInterruptedWrites && failure is not null && IsDurable(held[index])) { interrupted.Add(held[index]!); }
                 if (failure is not null && rejected[index] is { } header) { unretained.Add(header); }
             }
             InterruptedWrites = interrupted.ToImmutable();
@@ -195,6 +199,26 @@ public sealed class TranscriptPipeline
                         throw new InvalidOperationException("The transcriber returned an event for a different source.");
                     }
                     ValidateEvent(item, source.Request);
+                    bool staging = false;
+                    if (IsDurable(item) && stageEligible is not null)
+                    {
+                        if (!stageEligible(item))
+                        {
+                            inspected = null;
+                            continue;
+                        }
+                        staging = true;
+                    }
+                    try
+                    {
+                        if (IsDurable(item) && trackPending is not null &&
+                            !await trackPending(item, stop.Token).ConfigureAwait(false))
+                        {
+                            inspected = null;
+                            throw new InvalidOperationException("The bounded unsaved transcript buffer is full.");
+                        }
+                    }
+                    finally { if (staging) endStaging?.Invoke(); }
                     held[index] = item;
                     inspected = null;
                     if (!events.Writer.TryWrite(item))
@@ -211,7 +235,11 @@ public sealed class TranscriptPipeline
             }
             catch (Exception error)
             {
-                if (IsDurable(inspected)) { rejected[index] = inspected!.Header; }
+                if (IsDurable(inspected))
+                {
+                    rejected[index] = inspected!.Header;
+                    rejectedWrite?.Invoke(inspected.Header);
+                }
                 Interlocked.CompareExchange(ref producerFailure, ExceptionDispatchInfo.Capture(error), null);
                 events.Writer.TryComplete(error);
                 stop.Cancel();
@@ -240,7 +268,7 @@ public sealed class TranscriptPipeline
         Dictionary<(SourceIdentity Source, SegmentId Segment), TranscriptSegmentProjection> projections,
         Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish,
         Func<TranscriptEvent, bool>? accept, Func<TranscriptEvent, bool>? beginWrite,
-        Action? writeConfirmed, CancellationToken ct)
+        Action? writeConfirmed, Action<TranscriptEvent>? discardPending, CancellationToken ct)
     {
         switch (item)
         {
@@ -264,8 +292,8 @@ public sealed class TranscriptPipeline
             case FinalSegment or FinalAmendment or TranscriptGap:
                 var write = new TranscriptWrite(ContractVersion.Current, item);
                 await publish(new(TranscriptPipelineUpdateKind.Pending, item), ct).ConfigureAwait(false);
-                if (accept is not null && !accept(item)) return;
-                if (beginWrite is not null && !beginWrite(item)) return;
+                if (accept is not null && !accept(item)) { discardPending?.Invoke(item); return; }
+                if (beginWrite is not null && !beginWrite(item)) { discardPending?.Invoke(item); return; }
                 var receipt = await store.CommitTranscriptAsync(write, ct).ConfigureAwait(false);
                 if (receipt.Source != item.Header.Source || receipt.EventId != item.Header.EventId)
                 {

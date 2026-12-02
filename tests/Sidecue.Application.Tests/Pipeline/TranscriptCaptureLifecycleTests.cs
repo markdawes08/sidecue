@@ -10,7 +10,7 @@ using Xunit;
 
 namespace Sidecue.Application.Tests.Pipeline;
 
-public sealed class TranscriptCaptureLifecycleTests
+public sealed partial class TranscriptCaptureLifecycleTests
 {
     private static readonly SessionId Session = new(new Guid("11111111-1111-1111-1111-111111111111"));
     private static readonly TimelineEpochId Timeline = new(new Guid("22222222-2222-2222-2222-222222222222"));
@@ -151,7 +151,8 @@ public sealed class TranscriptCaptureLifecycleTests
         Batch active = Assert.Single(factory.Batches);
         active.Mic.Queue(0, 100_000);
         await WaitUntilAsync(() => active.Transcriber.Sent.Length == 1, timeout.Token);
-        active.Transcriber.Send(Final(active.Microphone, 9, 0, 100_000));
+        FinalSegment inFlight = Final(active.Microphone, 9, 0, 100_000);
+        active.Transcriber.Send(inFlight);
         await store.WriteEntered.Task.WaitAsync(timeout.Token);
         clock.AdvanceTo(100_000);
         Task ending = coordinator.EndAsync(timeout.Token);
@@ -161,6 +162,8 @@ public sealed class TranscriptCaptureLifecycleTests
         Assert.NotEqual(SessionLifecycleState.Completed, coordinator.Snapshot.State);
         Assert.Equal(SessionLifecycleState.RecoveryRequired, coordinator.Snapshot.State);
         Assert.Equal(EventErrorCategory.StorageUnavailable, coordinator.Snapshot.Error);
+        Assert.True(effects.RecoverySnapshot.RecoveryRequired);
+        Assert.Contains(effects.RecoverySnapshot.Unsaved, item => item.Header.EventId == inFlight.Header.EventId);
         Assert.Null(inner.Finalized);
         Assert.Empty(store.Entries);
 
@@ -283,16 +286,27 @@ public sealed class TranscriptCaptureLifecycleTests
 
     private sealed class StoredEffects : ISessionLifecycleEffects
     {
+        private int recoveryFenced;
         public DrainOutcome? Finalized { get; private set; }
+        public bool BlockFinalization { get; init; }
+        public bool RecoveryFenced => Volatile.Read(ref recoveryFenced) != 0;
+        public TaskCompletionSource FinalizationEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowFinalization { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task PersistStartAsync(SessionId session, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<ICaptureLease> OpenCaptureAsync(SessionId session, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public void FenceCapture(SessionId session, CaptureStopReason reason, TimelinePosition cutoff) => throw new NotSupportedException();
+        public void FenceCapture(SessionId session, CaptureStopReason reason, TimelinePosition cutoff)
+        {
+            if (reason != CaptureStopReason.Recovery) throw new NotSupportedException();
+            Interlocked.Exchange(ref recoveryFenced, 1);
+        }
         public Task PauseAsync(SessionId session, TimelinePosition cutoff, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task<DrainOutcome> StopAndDrainAsync(SessionId session, TimelinePosition cutoff, TimeSpan deadline, CancellationToken cancellationToken) => throw new NotSupportedException();
-        public Task FinalizeAndEnqueueAsync(SessionId session, DrainOutcome outcome, CancellationToken cancellationToken)
+        public async Task FinalizeAndEnqueueAsync(SessionId session, DrainOutcome outcome, CancellationToken cancellationToken)
         {
+            FinalizationEntered.TrySetResult();
+            if (BlockFinalization) await AllowFinalization.Task;
+            if (RecoveryFenced) return;
             Finalized = outcome;
-            return Task.CompletedTask;
         }
         public Task ClearDerivedContextAsync(SessionId session, ContextEpoch epoch, TimelinePosition boundary, CancellationToken cancellationToken) => Task.CompletedTask;
         public Task HideAsync(SessionId session, CancellationToken cancellationToken) => Task.CompletedTask;
@@ -371,7 +385,10 @@ public sealed class TranscriptCaptureLifecycleTests
         private readonly Channel<OwnedAudioFrame> frames = Channel.CreateUnbounded<OwnedAudioFrame>();
         private long sequence;
         public bool Disposed { get; private set; }
-        public CaptureStatusEvent? TerminalStatus => null;
+        public bool BlockStop { get; set; }
+        public TaskCompletionSource StopEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public TaskCompletionSource AllowStop { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CaptureStatusEvent? TerminalStatus { get; private set; }
 
         public MemoryOwner Queue(long start, long end)
         {
@@ -389,11 +406,14 @@ public sealed class TranscriptCaptureLifecycleTests
             ct.ThrowIfCancellationRequested();
             yield break;
         }
-        public Task StopAsync(CaptureStopReason reason, CancellationToken ct)
+        public async Task StopAsync(CaptureStopReason reason, CancellationToken ct)
         {
             frames.Writer.TryComplete();
             while (frames.Reader.TryRead(out var frame)) frame.Dispose();
-            return Task.CompletedTask;
+            StopEntered.TrySetResult();
+            if (BlockStop) await AllowStop.Task.WaitAsync(ct);
+            TerminalStatus = new CaptureStatusEvent(ContractVersion.Current, source, Position(0),
+                reason == CaptureStopReason.Pause ? CaptureState.Paused : CaptureState.Stopped);
         }
         public ValueTask DisposeAsync()
         {
@@ -412,8 +432,10 @@ public sealed class TranscriptCaptureLifecycleTests
         private readonly ConcurrentDictionary<SourceIdentity, byte> holdNext = new();
         private readonly ConcurrentQueue<AudioFrameMetadata> sent = new();
         private readonly ConcurrentQueue<AudioFrameMetadata> rejected = new();
+        private readonly ConcurrentQueue<TranscriptEvent> emitted = new();
         public AudioFrameMetadata[] Sent => sent.ToArray();
         public IReadOnlyCollection<AudioFrameMetadata> Rejected => rejected.ToArray();
+        public TranscriptEvent[] Emitted => emitted.ToArray();
         public bool IgnoreResponseCancellation { get; init; }
         public TaskCompletionSource ResponseYielded { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -443,6 +465,7 @@ public sealed class TranscriptCaptureLifecycleTests
                 CancellationToken responseToken = IgnoreResponseCancellation ? CancellationToken.None : ct;
                 await foreach (var item in events[request.Source].Reader.ReadAllAsync(responseToken))
                 {
+                    emitted.Enqueue(item);
                     ResponseYielded.TrySetResult();
                     yield return item;
                 }

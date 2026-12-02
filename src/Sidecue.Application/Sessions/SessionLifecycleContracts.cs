@@ -22,6 +22,12 @@ public sealed record LifecycleSnapshot(
 /// <summary>Whether the bounded end drain finished without an unresolved tail.</summary>
 public sealed record DrainOutcome(bool Complete);
 
+// Allows an effect implementation to signal critical persistence failures to its owner.
+internal interface ISessionLifecycleBinding
+{
+    void AttachLifecycle(SessionLifecycleCoordinator coordinator);
+}
+
 /// <summary>A not-yet-active capture lease. The caller owns it even when opening finishes late.</summary>
 /// <remarks>
 /// Opening must not acquire or upload audio until Activate. Activate is a nonblocking atomic gate

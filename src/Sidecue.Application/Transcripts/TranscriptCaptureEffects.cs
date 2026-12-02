@@ -20,13 +20,17 @@ public sealed record TranscriptCaptureBatch(
 /// at acquisition and at the actual upload boundary. Opening active Windows devices and wiring
 /// the production transport belong to the platform composition.
 /// </remarks>
-public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncDisposable
+public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessionLifecycleBinding, IAsyncDisposable
 {
     private const int MaximumPendingRuns = 16;
     private readonly SessionId ownedSession;
     private readonly ISessionLifecycleEffects inner;
     private readonly ITranscriptCaptureFactory factory;
     private readonly ISessionStore store;
+    private readonly RecoveryStore recoveryStore;
+    private readonly TranscriptRecoveryState recovery;
+    private readonly TimeSpan writeTimeout;
+    private readonly SemaphoreSlim reconciliation = new(1, 1);
     private readonly Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish;
     private readonly int queueCapacity;
     private readonly int projectionCapacity;
@@ -40,22 +44,91 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
     private int recoveryFenced;
     private bool recovering;
     private bool disposed;
+    private SessionLifecycleCoordinator? lifecycle;
+    private Task<CommitReceipt>? pendingCommit;
 
     public TranscriptCaptureEffects(SessionId session, ISessionLifecycleEffects inner, ITranscriptCaptureFactory factory,
         ISessionStore store, Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish,
-        int queueCapacity, int projectionCapacity, TimeProvider? timeProvider = null)
+        int queueCapacity, int projectionCapacity, TimeProvider? timeProvider = null,
+        int recoveryMaximumBytes = 1_048_576, int recoveryMaximumItems = 256,
+        int recoveryReserveBytes = 262_144, int recoveryReserveItems = 64,
+        TimeSpan? writeTimeout = null)
     {
         if (session.Value == Guid.Empty) throw new ArgumentException("A session identity is required.", nameof(session));
         ownedSession = session;
         this.inner = inner ?? throw new ArgumentNullException(nameof(inner));
         this.factory = factory ?? throw new ArgumentNullException(nameof(factory));
         this.store = store ?? throw new ArgumentNullException(nameof(store));
+        recovery = new TranscriptRecoveryState(recoveryMaximumBytes, recoveryMaximumItems, recoveryReserveBytes, recoveryReserveItems);
+        this.writeTimeout = writeTimeout ?? TimeSpan.FromSeconds(10);
+        if (this.writeTimeout <= TimeSpan.Zero || this.writeTimeout == Timeout.InfiniteTimeSpan)
+            throw new ArgumentOutOfRangeException(nameof(writeTimeout));
+        recoveryStore = new RecoveryStore(this, store);
         this.publish = publish ?? throw new ArgumentNullException(nameof(publish));
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(queueCapacity);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(projectionCapacity);
         this.queueCapacity = queueCapacity;
         this.projectionCapacity = projectionCapacity;
         this.timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    /// <summary>Current in-memory status and retained records, which are labelled unsaved during recovery.</summary>
+    public TranscriptRecoverySnapshot RecoverySnapshot => recovery.Snapshot();
+
+    /// <summary>Raised after recovery has been fenced and its in-memory status is available.</summary>
+    public event Action<TranscriptRecoverySnapshot>? RecoveryChanged;
+
+    /// <summary>Connects storage failures to the owning lifecycle. Reattaching the same owner is harmless.</summary>
+    public void AttachLifecycle(SessionLifecycleCoordinator coordinator)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        if (coordinator.Snapshot.SessionId != ownedSession)
+            throw new ArgumentException("The lifecycle must own this session.", nameof(coordinator));
+        var previous = Interlocked.CompareExchange(ref lifecycle, coordinator, null);
+        if (previous is not null && !ReferenceEquals(previous, coordinator))
+            throw new InvalidOperationException("A different lifecycle is already attached.");
+    }
+
+    /// <summary>Reconciles retained identities and retries them only after the previous write has settled.</summary>
+    public async Task ReconcileAsync(CancellationToken cancellationToken = default)
+    {
+        if (!RecoverySnapshot.RecoveryRequired)
+            throw new InvalidOperationException("The session is not in recovery.");
+        await reconciliation.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var outstanding = Volatile.Read(ref pendingCommit);
+            if (outstanding is { IsCompleted: false })
+                throw new InvalidOperationException("A previous transcript write is still unresolved.");
+            var snapshot = await store.ReadSessionAsync(ownedSession, cancellationToken).ConfigureAwait(false);
+            if (snapshot.SessionId != ownedSession)
+                throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
+            recovery.ObserveSnapshot(snapshot);
+            bool unconfirmedSource = false;
+            foreach (var (item, gate) in recovery.PendingEntries())
+            {
+                if (!gate.AcceptForRecovery(item))
+                {
+                    unconfirmedSource = true;
+                    continue;
+                }
+                var operation = store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, item),
+                    cancellationToken);
+                Volatile.Write(ref pendingCommit, operation);
+                CommitReceipt receipt;
+                try { receipt = await operation.WaitAsync(writeTimeout, cancellationToken).ConfigureAwait(false); }
+                finally { if (!operation.IsCompleted) _ = ObserveAsync(operation); }
+                ValidateReceipt(item, receipt);
+                recovery.Confirm(item, receipt);
+            }
+            if (unconfirmedSource)
+                throw new InvalidOperationException("Some retained transcript evidence lacks confirmed audio within its cutoff.");
+        }
+        finally
+        {
+            reconciliation.Release();
+            NotifyRecovery();
+        }
     }
 
     public Task PersistStartAsync(SessionId session, CancellationToken cancellationToken) => inner.PersistStartAsync(session, cancellationToken);
@@ -74,6 +147,9 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
             if (disposed || recovering || Volatile.Read(ref recoveryFenced) != 0 || runs.Count >= MaximumPendingRuns)
                 throw new InvalidOperationException("Capture cannot open while prior runs are recovering or still draining.");
         }
+        // Establish the last known durable revision even when the first new
+        // transcript write fails before any receipt is returned.
+        await recoveryStore.ReadSessionAsync(session, cancellationToken).ConfigureAwait(false);
         var gate = new TranscriptUploadGate();
         var batch = await factory.OpenAsync(session, gate, cancellationToken).ConfigureAwait(false);
         try
@@ -97,10 +173,10 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
                         throw new InvalidOperationException("A resumed source must use a new epoch.");
                 foreach (var source in sources) lastEpochs[source.SourceId] = source.StreamEpoch;
                 gate.BindSources(sources);
-                var run = new Run(gate, batch, new TranscriptPipeline(store, batch.Transcriber, queueCapacity, projectionCapacity), publish, serialization);
+                var run = new Run(gate, batch, new TranscriptPipeline(recoveryStore, batch.Transcriber, queueCapacity, projectionCapacity), publish, serialization, this);
                 runs.Add(run);
                 Volatile.Write(ref publishedRuns, runs.ToArray());
-                if (Volatile.Read(ref recoveryFenced) != 0) gate.Seal();
+                if (Volatile.Read(ref recoveryFenced) != 0) gate.Seal(recovery: true);
                 Volatile.Write(ref active, run);
                 return run;
             }
@@ -122,7 +198,12 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
         if (reason == CaptureStopReason.Recovery)
         {
             Interlocked.Exchange(ref recoveryFenced, 1);
-            foreach (var run in Volatile.Read(ref publishedRuns)) run.Gate.Seal();
+            foreach (var run in Volatile.Read(ref publishedRuns))
+            {
+                run.Gate.Fence(cutoff);
+                run.Gate.Seal(recovery: true);
+            }
+            inner.FenceCapture(session, reason, cutoff);
         }
         else
         {
@@ -145,10 +226,14 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
             return new DrainOutcome(true);
         }
         foreach (var run in pending) run.Gate.Seal();
+        // After sealing no new stage can begin. Read staging first: a stage
+        // that finishes before the second check must already be registered.
+        bool pendingEvidence = pending.Any(run => run.Gate.HasActiveStages) || recovery.HasPendingOrWaiting;
+        if (pendingEvidence) SignalRecovery();
         foreach (var run in pending) _ = run.Cancellation.CancelAsync();
         _ = ObserveAsync(all);
         cancellationToken.ThrowIfCancellationRequested();
-        if (pending.Any(run => run.Gate.HasUnconfirmedWrite))
+        if (pendingEvidence || pending.Any(run => run.Gate.HasUnconfirmedWrite))
             throw new TranscriptWriteUnresolvedException();
         return new DrainOutcome(false);
     }
@@ -164,7 +249,13 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
         RequireSession(session);
         Run[] pending;
         lock (sync) { recovering = true; pending = runs.ToArray(); }
-        foreach (var run in pending) run.Gate.Seal();
+        foreach (var run in pending) run.Gate.Seal(recovery: true);
+        if (recovery.MarkRecovery())
+        {
+            recovery.MarkIncomplete(lostItem: false);
+            NotifyRecovery();
+        }
+        foreach (var run in pending) RecordShutdownStatuses(run.Sources);
         foreach (var run in pending) _ = run.Cancellation.CancelAsync();
         return inner.StopForRecoveryAsync(session, cancellationToken);
     }
@@ -175,6 +266,115 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
     }
 
     private static async Task ObserveAsync(Task task) { try { await task.ConfigureAwait(false); } catch { } }
+
+    internal async ValueTask<bool> TrackPending(TranscriptEvent item, TranscriptUploadGate gate, CancellationToken cancellationToken)
+    {
+        if (await recovery.TrackAsync(item, gate, cancellationToken).ConfigureAwait(false))
+        {
+            if (recovery.IsRecovering) NotifyRecovery();
+            return true;
+        }
+        bool alreadyRecovering = recovery.IsRecovering;
+        SignalRecovery(EventErrorCategory.ProtocolConflict);
+        if (alreadyRecovering) NotifyRecovery();
+        return false;
+    }
+
+    private void RejectWrite(TranscriptEventHeader header)
+    {
+        recovery.MarkIncomplete(lostItem: true);
+        SignalRecovery(EventErrorCategory.ProtocolConflict);
+    }
+
+    private void SignalRecovery(EventErrorCategory category = EventErrorCategory.StorageUnavailable)
+    {
+        if (!recovery.MarkRecovery()) return;
+        recovery.MarkIncomplete(lostItem: false);
+        var owner = Volatile.Read(ref lifecycle);
+        if (owner is not null)
+        {
+            try
+            {
+                _ = ObserveAsync(category == EventErrorCategory.StorageUnavailable
+                    ? owner.ReportPersistenceFailureAsync()
+                    : owner.ReportTranscriptFailureAsync(category));
+            }
+            catch (ObjectDisposedException) { }
+        }
+        else
+        {
+            Interlocked.Exchange(ref recoveryFenced, 1);
+            foreach (var run in Volatile.Read(ref publishedRuns)) run.Gate.Seal(recovery: true);
+        }
+        NotifyRecovery();
+    }
+
+    private void NotifyRecovery()
+    {
+        try { RecoveryChanged?.Invoke(RecoverySnapshot); }
+        catch { /* An observer cannot prevent the recovery fence. */ }
+    }
+
+    private void RecordShutdownStatuses(IReadOnlyList<TranscriptPipelineSource> sources)
+    {
+        if (!recovery.IsRecovering) return;
+        foreach (var source in sources)
+        {
+            if (source.Capture.TerminalStatus is { } status) recovery.TrackStatus(status);
+        }
+        NotifyRecovery();
+    }
+
+    private static void ValidateReceipt(TranscriptEvent item, CommitReceipt receipt)
+    {
+        if (receipt.Source != item.Header.Source || receipt.EventId != item.Header.EventId)
+            throw new InvalidOperationException("The transcript store returned a receipt for a different event.");
+    }
+
+    private sealed class RecoveryStore(TranscriptCaptureEffects owner, ISessionStore innerStore) : ISessionStore
+    {
+        public async Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct)
+        {
+            Task<CommitReceipt>? operation = null;
+            try
+            {
+                operation = innerStore.CommitTranscriptAsync(write, ct);
+                Volatile.Write(ref owner.pendingCommit, operation);
+                var receipt = await operation.WaitAsync(owner.writeTimeout, ct).ConfigureAwait(false);
+                ValidateReceipt(write.Event, receipt);
+                owner.recovery.Confirm(write.Event, receipt);
+                return receipt;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                owner.SignalRecovery();
+                throw;
+            }
+            finally
+            {
+                if (operation is { IsCompleted: false }) _ = ObserveAsync(operation);
+            }
+        }
+
+        public async Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct)
+        {
+            try
+            {
+                var snapshot = await innerStore.ReadSessionAsync(id, ct).ConfigureAwait(false);
+                if (snapshot.SessionId != id)
+                    throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
+                owner.recovery.ObserveSnapshot(snapshot);
+                return snapshot;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                owner.SignalRecovery();
+                throw;
+            }
+        }
+    }
 
     private static async Task DisposeCapturesAsync(IReadOnlyList<TranscriptPipelineSource> sources)
     {
@@ -217,17 +417,21 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
         private readonly TranscriptPipeline pipeline;
         private readonly Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish;
         private readonly SemaphoreSlim serialization;
+        private readonly TranscriptCaptureEffects owner;
         private bool activated;
         public Run(TranscriptUploadGate gate, TranscriptCaptureBatch batch, TranscriptPipeline pipeline,
-            Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, SemaphoreSlim serialization)
+            Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, SemaphoreSlim serialization,
+            TranscriptCaptureEffects owner)
         {
             Gate = gate;
             this.batch = batch;
             this.pipeline = pipeline;
             this.publish = publish;
             this.serialization = serialization;
+            this.owner = owner;
         }
         public TranscriptUploadGate Gate { get; }
+        public IReadOnlyList<TranscriptPipelineSource> Sources => batch.Sources;
         public CancellationTokenSource Cancellation { get; } = new();
         public Task Task { get; private set; } = Task.CompletedTask;
         public void Activate()
@@ -236,12 +440,17 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, IAsyncD
             Gate.Activate();
             Task = System.Threading.Tasks.Task.Run(() =>
                 pipeline.RunAsync(batch.Sources, publish, Cancellation.Token, Gate.Accept, serialization,
-                    Gate.TryBeginWrite, Gate.ConfirmWrite));
+                    Gate.TryBeginWrite, Gate.ConfirmWrite, (item, ct) => owner.TrackPending(item, Gate, ct), owner.RejectWrite,
+                    retainInterruptedWrites: false, owner.recovery.Discard, Gate.TryBeginStaging, Gate.EndStaging));
         }
         public async Task StopAsync(CaptureStopReason reason, CancellationToken cancellationToken)
         {
-            await System.Threading.Tasks.Task.WhenAll(batch.Sources.Select(
-                source => source.Capture.StopAsync(reason, cancellationToken))).ConfigureAwait(false);
+            try
+            {
+                await System.Threading.Tasks.Task.WhenAll(batch.Sources.Select(
+                    source => source.Capture.StopAsync(reason, cancellationToken))).ConfigureAwait(false);
+            }
+            finally { owner.RecordShutdownStatuses(batch.Sources); }
         }
         // An activated pipeline owns the runs until its provider drain has finished.
         public async ValueTask DisposeAsync()

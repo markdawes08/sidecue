@@ -5,4 +5,7 @@
   <ItemGroup>
     <ProjectReference Include="../Sidecue.Core/Sidecue.Core.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Sidecue.Application.Tests" />
+  </ItemGroup>
 </Project>

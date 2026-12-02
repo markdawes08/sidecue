@@ -6,11 +6,23 @@ namespace Sidecue.Application.Transcripts;
 /// <summary>Cooperating capture and speech adapters use this gate at acquisition and upload boundaries.</summary>
 public sealed class TranscriptUploadGate
 {
-    private GateState state = new(false, false, false, null, [], [], []);
+    private GateState state = new(false, false, false, false, 0, null, [], [], []);
     private const int MaximumIntervals = 4096;
 
     /// <summary>True only while acquisition is permitted for this capture epoch.</summary>
     public bool IsCapturing => Volatile.Read(ref state).Active;
+    internal bool IsSealed => Volatile.Read(ref state).Sealed;
+
+    // The gate has a separate structural bound on interval and admission metadata.
+    internal int ManagedBytesEstimate
+    {
+        get
+        {
+            var value = Volatile.Read(ref state);
+            return checked(512 + value.Sources.Length * 128 +
+                value.Pending.Length * 256 + value.Confirmed.Length * 256);
+        }
+    }
 
     internal void BindSources(IEnumerable<SourceIdentity> sources) =>
         Update(value => value with { Sources = sources.ToImmutableArray() });
@@ -23,8 +35,24 @@ public sealed class TranscriptUploadGate
         Update(value => value with { Active = false, Cutoff = value.Cutoff ?? cutoff });
     }
 
-    internal void Seal() => Update(value => value with { Active = false, Sealed = true });
+    internal void Seal(bool recovery = false) =>
+        Update(value => value with { Active = false, Sealed = true, RecoverySealed = value.RecoverySealed || recovery });
     internal bool HasUnconfirmedWrite => Volatile.Read(ref state).Writing;
+    internal bool HasActiveStages => Volatile.Read(ref state).Staging > 0;
+
+    // Admission covers eligibility through registration in the recovery buffer.
+    internal bool TryBeginStaging(TranscriptEvent value)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            if (!Accept(value, current, current.RecoverySealed)) return false;
+            var next = current with { Staging = checked(current.Staging + 1) };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return true;
+        }
+    }
+
+    internal void EndStaging() => Update(value => value with { Staging = checked(value.Staging - 1) });
 
     internal bool TryBeginWrite(TranscriptEvent value)
     {
@@ -98,9 +126,12 @@ public sealed class TranscriptUploadGate
 
     internal bool Accept(TranscriptEvent value) => Accept(value, Volatile.Read(ref state));
 
-    private static bool Accept(TranscriptEvent value, GateState current)
+    // Recovery still validates the original cutoff and confirmed sends after the live gate is sealed.
+    internal bool AcceptForRecovery(TranscriptEvent value) => Accept(value, Volatile.Read(ref state), true);
+
+    private static bool Accept(TranscriptEvent value, GateState current, bool allowSealed = false)
     {
-        if (current.Sealed || !current.Sources.Contains(value.Header.Source)) return false;
+        if ((!allowSealed && current.Sealed) || !current.Sources.Contains(value.Header.Source)) return false;
         IEnumerable<TimelineInterval> intervals = value switch
         {
             FinalSegment final => final.Intervals,
@@ -138,7 +169,7 @@ public sealed class TranscriptUploadGate
     }
 
     private sealed record ConfirmedUpload(SourceIdentity Source, TimelineInterval Interval);
-    private sealed record GateState(bool Active, bool Sealed, bool Writing, TimelinePosition? Cutoff,
+    private sealed record GateState(bool Active, bool Sealed, bool RecoverySealed, bool Writing, int Staging, TimelinePosition? Cutoff,
         ImmutableArray<SourceIdentity> Sources, ImmutableArray<TranscriptUploadAdmission> Pending,
         ImmutableArray<ConfirmedUpload> Confirmed);
 }

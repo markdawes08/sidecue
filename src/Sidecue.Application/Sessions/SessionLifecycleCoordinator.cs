@@ -47,6 +47,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         this.drainTimeout = drainTimeout;
         snapshot = new LifecycleSnapshot(session, SessionLifecycleState.Idle, SessionCaptureState.Stopped,
             SessionGenerationState.Idle, new ContextEpoch(0), clock.Anchor.Origin, true, null, null);
+        if (effects is ISessionLifecycleBinding binding) binding.AttachLifecycle(this);
     }
 
     public LifecycleSnapshot Snapshot { get { lock (sync) return snapshot; } }
@@ -384,6 +385,9 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
 
     public Task ReportPersistenceFailureAsync(CancellationToken cancellationToken = default) =>
         EnterRecoveryCoreAsync(EventErrorCategory.StorageUnavailable, cancellationToken);
+
+    internal Task ReportTranscriptFailureAsync(EventErrorCategory category) =>
+        EnterRecoveryCoreAsync(category, CancellationToken.None);
 
     private Task EnterRecoveryAsync(EventErrorCategory category = EventErrorCategory.StorageUnavailable) =>
         EnterRecoveryCoreAsync(category, CancellationToken.None);

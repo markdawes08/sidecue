@@ -3108,7 +3108,7 @@
       "id": "SC-010F",
       "phase": 1,
       "title": "Stop the offline pipeline and label retained text on a failed write",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3154,9 +3154,11 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/SC-010F/2026-12-02.md"
+      ],
       "blockers": [],
-      "owner": null
+      "owner": "codex-root"
     },
     {
       "id": "SC-010A",
