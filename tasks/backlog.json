@@ -3353,7 +3353,7 @@
       "id": "SC-011",
       "phase": 1,
       "title": "Build diagnostics and the minimal transcript dashboard",
-      "status": "planned",
+      "status": "in_progress",
       "depends_on": [
         "SC-007"
       ],
@@ -3395,7 +3395,7 @@
       "id": "SC-011D",
       "phase": 1,
       "title": "Present transcript revisions and gaps in the dashboard",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-011",
       "depends_on": [
@@ -3439,9 +3439,11 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/SC-011D/2026-12-02.md"
+      ],
       "blockers": [],
-      "owner": null
+      "owner": "codex-root"
     },
     {
       "id": "SC-011A",
@@ -3549,6 +3551,9 @@
         ]
       },
       "evidence": [],
+      "follow_ups": [
+        "Host the SC-011D view in a bounded layout so its virtualized list retains its viewport, and connect the source labels and feed to the running session."
+      ],
       "blockers": [],
       "owner": null
     },
@@ -3697,7 +3702,8 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Bound or resolve an ambiguous durable-start operation and verify interruption recovery; a non-cooperative start can currently delay End while capture remains fenced."
+        "Bound or resolve an ambiguous durable-start operation and verify interruption recovery; a non-cooperative start can currently delay End while capture remains fenced.",
+        "Handle each recovered transcript timeline explicitly when presenting history. The SC-011D view model pins one timeline and must not compare monotonic offsets across process lifetimes."
       ],
       "blockers": [],
       "owner": null

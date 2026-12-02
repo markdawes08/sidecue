@@ -4,9 +4,11 @@ Updated December 2, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-**SC-011D** presents transcript revisions and gaps in a WPF view using the synthetic pipeline. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-011.md#sc-011d)
+**SC-014D** assembles bounded context from a frozen synthetic transcript. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-014.md#sc-014d)
 
-SC-014D can independently assemble bounded context from a frozen synthetic transcript. Its output feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+SC-014D feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+SC-011D adds a reusable virtualized transcript view and dispatcher-bound view model. A synthetic two-source pipeline test verified source and epoch isolation, provisional retractions, receipt-confirmed finals, amendments and gaps. The focused Desktop and shell tests passed on this PC. The view model pins one session timeline. SC-011B owns the bounded host layout and live-session wiring, and SC-012A retains recovered-timeline handling. [Transcript view evidence](evidence/SC-011D/2026-12-02.md)
 
 SC-010D added a bounded application pipeline from two synthetic capture runs through the transcriber and store. It publishes saved events after receipts, handles provisional retractions and retains interrupted durable events for reconciliation. The Release application suite passed 46 tests and the replay suite passed 19 tests on this PC. The production path remains unwired. The current full-history scan for finalized segments must become a targeted store lookup in SC-010A. [Pipeline evidence](evidence/SC-010D/2026-12-02.md)
 
