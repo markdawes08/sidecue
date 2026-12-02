@@ -4,11 +4,11 @@ Updated December 2, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-**SC-010D** connects synthetic microphone and playback runs to the shared transcript pipeline. Use the application capture/transcriber interfaces and a controllable test store. Check that partials and retractions update the live view and that saved finals, amendments and gaps appear only after a commit receipt. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-010.md#sc-010d)
+**SC-010E** connects the synthetic transcript pipeline to the lifecycle's Pause, Resume and End fences. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-010.md#sc-010e)
 
-After routing, SC-010E covers Pause, Resume and End. SC-010F covers failed writes and bounded unsaved text. SC-011D can consume the SC-010D output in a WPF test host. Independently, SC-014D can assemble bounded context from a frozen synthetic transcript. Its output feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+SC-010F covers failed writes and bounded unsaved text. SC-011D can consume the SC-010D output in a WPF test host. Independently, SC-014D can assemble bounded context from a frozen synthetic transcript. Its output feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
-Checked on the development PC on December 2 using PowerShell. `powershell -NoProfile -File tools/check-repository.ps1` passed for 169 task records and five gates. The default selector returned SC-010D and the SC-014 selector returned SC-014D. A dependency check with all seven local blocks treated as complete still held production integration and live verification. These checks cover the plan.
+SC-010D added a bounded application pipeline from two synthetic capture runs through the transcriber and store. It publishes saved events after receipts, handles provisional retractions and retains interrupted durable events for reconciliation. The Release application suite passed 46 tests and the replay suite passed 19 tests on this PC. The production path remains unwired. The current full-history scan for finalized segments must become a targeted store lookup in SC-010A. [Pipeline evidence](evidence/SC-010D/2026-12-02.md)
 
 ## What exists
 
