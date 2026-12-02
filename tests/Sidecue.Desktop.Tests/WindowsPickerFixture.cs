@@ -5,12 +5,25 @@ namespace Sidecue.Desktop.Tests;
 
 internal static class WindowsPickerFixture
 {
-    internal static async Task SelectWindowAsync(string ownerTitle, string targetTitle, CancellationToken token)
+    internal static Task SelectWindowAsync(string ownerTitle, string targetTitle, CancellationToken token)
     {
         const string prefix = "SidecueApproval-";
         if (!targetTitle.StartsWith(prefix, StringComparison.Ordinal) ||
             !Guid.TryParseExact(targetTitle.AsSpan(prefix.Length), "N", out _))
             throw new ArgumentException("A unique synthetic target title is required.", nameof(targetTitle));
+
+        return RunPickerAsync(ownerTitle, targetTitle, token);
+    }
+
+    internal static Task CancelAsync(string ownerTitle, CancellationToken token) =>
+        RunPickerAsync(ownerTitle, null, token);
+
+    private static async Task RunPickerAsync(string ownerTitle, string? targetTitle, CancellationToken token)
+    {
+        const string prefix = "Sidecue test ";
+        if (!ownerTitle.StartsWith(prefix, StringComparison.Ordinal) ||
+            !Guid.TryParseExact(ownerTitle.AsSpan(prefix.Length), "N", out _))
+            throw new ArgumentException("A unique synthetic shell title is required.", nameof(ownerTitle));
 
         // UIA clients must stay off the thread hosting Sidecue's modal windows.
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -19,10 +32,10 @@ internal static class WindowsPickerFixture
             .ConfigureAwait(false);
     }
 
-    private static async Task ChooseAsync(string ownerTitle, string targetTitle, CancellationToken token)
+    private static async Task ChooseAsync(string ownerTitle, string? targetTitle, CancellationToken token)
     {
         nint handle = 0;
-        bool selected = false, confirmed = false, expanded = false;
+        bool selected = false, confirmed = false, expanded = false, cancelInvoked = false;
         bool sawCaptureCaption = false, sawOwnedWindow = false;
         nint owner = FindWindowW(null, ownerTitle);
         if (owner == 0) throw new InvalidOperationException("The fixture shell does not have its expected window title.");
@@ -34,8 +47,8 @@ internal static class WindowsPickerFixture
                 token.ThrowIfCancellationRequested();
                 if (handle != 0 && !IsWindowVisible(handle))
                 {
-                    if (selected) return;
-                    throw new InvalidOperationException("The fixture picker closed before the target was selected.");
+                    if (selected || cancelInvoked) return;
+                    throw new InvalidOperationException("The fixture picker closed before the requested action.");
                 }
                 if (handle == 0)
                 {
@@ -44,9 +57,15 @@ internal static class WindowsPickerFixture
                     sawCaptureCaption |= observed.CaptureCaption;
                     sawOwnedWindow |= observed.OwnedWindow;
                 }
-                if (handle != 0 && IsWindowVisible(handle))
+                if (handle != 0 && !cancelInvoked && IsWindowVisible(handle))
                 {
                     var picker = AutomationElement.FromHandle(handle);
+                    if (targetTitle is null)
+                    {
+                        cancelInvoked = TryInvokeCancel(picker, token);
+                        await Task.Delay(80, token).ConfigureAwait(false);
+                        continue;
+                    }
                     var items = picker.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>().ToArray();
                     // Only control types are retained. The picker can list private window titles.
                     controls = string.Join(", ", items.GroupBy(i => i.Current.ControlType.ProgrammaticName)
@@ -96,15 +115,26 @@ internal static class WindowsPickerFixture
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested)
         {
-            throw new TimeoutException($"The fixture picker timed out. Selected={selected}, confirmed={confirmed}, expanded={expanded}. " +
+            throw new TimeoutException($"The fixture picker timed out. Cancel invoked={cancelInvoked}, selected={selected}, confirmed={confirmed}, expanded={expanded}. " +
                 $"Capture caption observed={sawCaptureCaption}, visible window owned by fixture={sawOwnedWindow}. {controls}");
         }
         finally
         {
-            if (handle != 0 && IsWindowVisible(handle) && (Caption(handle).Contains(ownerTitle, StringComparison.Ordinal) ||
-                (Caption(handle).StartsWith("Capture with ", StringComparison.Ordinal) && GetAncestor(handle, 3) == owner)))
+            if (handle != 0 && FindPicker(owner, ownerTitle).Handle == handle)
                 PostMessageW(handle, 0x0010, 0, 0); // Close only the test-owned picker.
         }
+    }
+
+    private static bool TryInvokeCancel(AutomationElement picker, CancellationToken token)
+    {
+        var buttons = picker.FindAll(TreeScope.Descendants, new AndCondition(
+            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Button),
+            new PropertyCondition(AutomationElement.NameProperty, "Cancel"),
+            new PropertyCondition(AutomationElement.IsEnabledProperty, true)));
+        if (buttons.Count != 1 || !buttons[0].TryGetCurrentPattern(InvokePattern.Pattern, out var action)) return false;
+        token.ThrowIfCancellationRequested();
+        ((InvokePattern)action).Invoke();
+        return true;
     }
 
     private static bool IsTargetName(string name, string title) =>
@@ -140,7 +170,7 @@ internal static class WindowsPickerFixture
             bool capture = name.StartsWith("Capture with ", StringComparison.Ordinal);
             captureCaption |= capture;
             ownedWindow |= owned;
-            if (name.Contains(ownerTitle, StringComparison.Ordinal) || (owned && capture))
+            if (capture && (owned || name.Contains(ownerTitle, StringComparison.Ordinal)))
             {
                 picker = window;
                 return false;

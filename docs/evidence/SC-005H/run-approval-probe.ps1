@@ -1,6 +1,6 @@
 #requires -Version 5.1
 [CmdletBinding()]
-param([Parameter(Mandatory)][switch] $Run, [switch] $InspectFiles)
+param([Parameter(Mandatory)][switch] $Run, [switch] $InspectFiles, [switch] $CheckPickerCancel)
 
 $ErrorActionPreference = 'Stop'
 $root = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..'))
@@ -33,7 +33,9 @@ foreach ($brush in [Windows.Media.Brushes]::RoyalBlue, [Windows.Media.Brushes]::
 $target.Content = $panels
 $results = Join-Path $root 'artifacts\test-results'
 [void][IO.Directory]::CreateDirectory($results)
-$reportName = if ($InspectFiles) { "sc-005k-$id.trx" } else { "sc-005h-$id.trx" }
+$caseId = if ($CheckPickerCancel) { 'sc-005l' } elseif ($InspectFiles) { 'sc-005k' } else { 'sc-005h' }
+$reportName = "$caseId-$id.trx"
+$observeFiles = $InspectFiles -or $CheckPickerCancel
 $start = [Diagnostics.ProcessStartInfo]::new()
 $start.FileName = $dotnetExecutable
 $start.Arguments = 'test tests/Sidecue.Desktop.Tests -c Release --no-build --no-restore --filter FullyQualifiedName~ScreenshotApprovalProbeTests --logger "trx;LogFileName=' + $reportName + '" --results-directory "' + $results + '"'
@@ -41,8 +43,13 @@ $start.WorkingDirectory = $root
 $start.UseShellExecute = $false
 $start.CreateNoWindow = $true
 $start.EnvironmentVariables['SIDECUE_APPROVAL_PROBE_TARGET'] = $target.Title
-if ($InspectFiles) {
-    $scratch = Join-Path $root "artifacts\sc-005k\$id"
+if ($CheckPickerCancel) {
+    $start.EnvironmentVariables['SIDECUE_APPROVAL_PROBE_PICKER_CANCEL'] = '1'
+} else {
+    $start.EnvironmentVariables.Remove('SIDECUE_APPROVAL_PROBE_PICKER_CANCEL')
+}
+if ($observeFiles) {
+    $scratch = Join-Path $root "artifacts\$caseId\$id"
     [void][IO.Directory]::CreateDirectory($scratch)
     $start.EnvironmentVariables['TMP'] = $scratch
     $start.EnvironmentVariables['TEMP'] = $scratch
@@ -69,8 +76,11 @@ try {
     if ($records.Count -ne 1 -or $records[0].outcome -ne 'Passed' -or $records[0].testName -notlike '*ScreenshotApprovalProbeTests.*') {
         throw 'The expected approval probe did not pass.'
     }
-    if ($InspectFiles -and $records[0].Output.StdOut -notlike '*File observation passed through shell close.*') {
+    if ($observeFiles -and $records[0].Output.StdOut -notlike '*File observation passed through shell close.*') {
         throw 'The passing test did not record the file observation.'
+    }
+    if ($CheckPickerCancel -and $records[0].Output.StdOut -notlike '*Picker cancellation and retry passed.*') {
+        throw 'The passing test did not record picker cancellation and retry.'
     }
 } finally {
     if ($null -ne $process) {

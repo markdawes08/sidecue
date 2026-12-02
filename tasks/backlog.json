@@ -1631,6 +1631,7 @@
         "SC-005I",
         "SC-005J",
         "SC-005K",
+        "SC-005L",
         "SC-005C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -2010,11 +2011,33 @@
       "acceptance": ["The synthetic window reaches both preview decisions. The watched locations show no file changes attributable to capture during those decisions. A short-lived fixture write is detected, and monitoring failure cannot produce a pass."],
       "validation": ["Use an ordinary interactive Windows account and the SC-005H picker fixture. Record the observed roots, positive control and both decisions with metadata only."],
       "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-005H/run-approval-probe.ps1", "docs/evidence/SC-005K/", "docs/WINDOWS_TEST_MATRIX.md"],
-      "out_of_scope": ["Integrated physical display cases, resource baseline and picker-only cancellation checks remain on SC-005C. Request-bound transport belongs to SC-023."],
+      "out_of_scope": ["SC-005L covers picker-only cancellation. SC-005C retains the integrated physical display cases and resource baseline. Request-bound transport belongs to SC-023."],
       "prerequisites": ["An interactive SDR desktop, a synthetic window, the pinned Release build and a private directory for the test process's temporary files."],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {"scope": [1, 2], "acceptance": [2], "validation": [1]},
       "evidence": ["docs/evidence/SC-005K/2026-12-01.md"],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
+      "id": "SC-005L",
+      "phase": 0,
+      "title": "Verify picker cancellation leaves no screenshot file and allows another capture",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-005",
+      "depends_on": ["SC-000", "SC-002B", "SC-005E", "SC-005K"],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-005.md",
+      "scope": ["Exercise the real system picker's Cancel action before selecting a target. Observe the existing temporary and Sidecue data locations, then start another capture from the same shell."],
+      "acceptance": ["Picker cancellation returns the shell to ready with no preview or observed filesystem change. The next request previews the intended synthetic window and closes cleanly."],
+      "validation": ["Run the scoped ordinary-user Windows fixture with a confirmed transient-write control. Record the picker result, subsequent preview and file observations."],
+      "owned_areas": ["tests/Sidecue.Desktop.Tests/", "docs/evidence/SC-005H/run-approval-probe.ps1", "docs/evidence/SC-005L/", "docs/WINDOWS_TEST_MATRIX.md"],
+      "out_of_scope": ["Physical display selection, device loss and resource baseline stay on SC-005C. Request transport belongs to SC-023."],
+      "prerequisites": ["Ordinary interactive Windows, a test-owned shell and SDR target, and a private process temp directory."],
+      "requires_interactive_windows_evidence": true,
+      "parent_coverage": {"scope": [1, 2], "acceptance": [2], "validation": [1]},
+      "evidence": ["docs/evidence/SC-005L/2026-12-02.md"],
       "blockers": [],
       "owner": "codex-root"
     },
@@ -2036,7 +2059,8 @@
         "SC-005H",
         "SC-005I",
         "SC-005J",
-        "SC-005K"
+        "SC-005K",
+        "SC-005L"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-005.md",
@@ -2059,7 +2083,7 @@
         "No remote vision-provider test or claim about display configurations not exercised."
       ],
       "prerequisites": [
-        "Complete the screenshot prerequisites through SC-005K and full SC-002 verification. Use interactive Windows, synthetic targets, multiple same-resolution displays and any HDR setup included in the claim."
+        "Complete the screenshot prerequisites through SC-005L and full SC-002 verification. Use interactive Windows, synthetic targets, multiple same-resolution displays and any HDR setup included in the claim."
       ],
       "requires_interactive_windows_evidence": true,
       "parent_coverage": {
@@ -2084,10 +2108,11 @@
         "docs/evidence/SC-005H/2026-11-29.md",
         "docs/evidence/SC-005I/2026-11-29.md",
         "docs/evidence/SC-005J/2026-12-01.md",
-        "docs/evidence/SC-005K/2026-12-01.md"
+        "docs/evidence/SC-005K/2026-12-01.md",
+        "docs/evidence/SC-005L/2026-12-02.md"
       ],
       "follow_ups": [
-        "For WIN-05, choose each equal-resolution display in the system picker and match its preview to a distinct synthetic image. For WIN-06 and WIN-07, cover resize and closure across the declared configurations, HDR rejection, visible device loss and return to the resource baseline. Check temporary/cache activity during picker-only cancellation and the remaining physical display cases. SC-005K covers temporary and data locations through preview Cancel and local Include for an SDR window.",
+        "For WIN-05, choose each equal-resolution display in the system picker and match its preview to a distinct synthetic image. For WIN-06 and WIN-07, cover resize and closure across the declared configurations, HDR rejection, visible device loss and return to the resource baseline. Check temporary/cache activity during those physical display cases. SC-005K and SC-005L cover the process temp and Sidecue data locations during local SDR preview decisions and picker cancellation.",
         "During the physical picker cases, record how normal shell close behaves with the picker open. SC-005G observed that the shell stayed open until picker dismissal. If a supported close path exits the owner while the picker is active, check whether the same picker remains and record the result."
       ],
       "blockers": [

@@ -1,6 +1,6 @@
 # Current project context
 
-Updated December 1, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
+Updated December 2, 2026. Architecture baseline 0.1. Task and gate status lives only in [backlog.json](../tasks/backlog.json).
 
 Sidecue currently has a minimal WPF shell, an overlay prototype, separate Windows microphone and playback capture adapters, a session lifecycle coordinator, and a synthetic contract replay. Audio, providers and persistence are not connected to the shell or lifecycle. Overlay screen sharing and physical audio behavior are not fully verified.
 
@@ -30,7 +30,7 @@ The single-display overlay checks verified foreground retention, deliberate text
 
 SC-002N enabled per-monitor DPI and fixed both display-only windows taking focus during WPF's DPI resize. The actual app passed the 100% to 150% round trip for both windows, Hide and explicit text entry. The next overlay block is SC-002C for physical keyboard and drag checks, 200% scaling, readability and unplug. SC-002M and SC-002K cover earlier local capture observations. Teams, Zoom and Meet still need receiving-client checks on SC-002D through SC-002F. [Mixed-DPI fix](evidence/SC-002N/2026-12-01.md) · [Monitor capture](evidence/SC-002M/2026-11-29.md) · [Window capture](evidence/SC-002K/2026-11-29.md)
 
-SC-005K selected a synthetic window twice through the Windows picker. Both previews matched. Through Cancel, local Include and shell close, the process temp directory showed no changes and the Sidecue data directory stayed absent. SC-005J verified distinct previews for two equal-resolution monitor items. The next screenshot block is SC-005C after full SC-002. It covers physical monitor selection, remaining display and resource checks, and file activity when cancelling the picker itself. Programmatic cancellation can leave the picker visible. [File observation](evidence/SC-005K/2026-12-01.md) · [Equal-resolution previews](evidence/SC-005J/2026-12-01.md) · [Picker cancellation](evidence/SC-005F/2026-11-27.md)
+SC-005L verified that cancelling the Windows picker before selection leaves the shell ready for a second request. The retry displayed the expected synthetic window. The process temp and Sidecue data locations showed no changes through shell close. SC-005C is the next screenshot block after full SC-002 and retains physical monitor selection, HDR, device loss and resource checks. Programmatic cancellation can still leave the picker visible. [Picker Cancel and retry](evidence/SC-005L/2026-12-02.md) · [Preview decisions](evidence/SC-005K/2026-12-01.md) · [Equal-resolution previews](evidence/SC-005J/2026-12-01.md) · [Programmatic cancellation](evidence/SC-005F/2026-11-27.md)
 
 SC-004E rebuilt OpenSSL 3.5.9 and SQLCipher 4.20.0 with the SC-004D Perl toolchain. The new x64 DLL passed the local key, reopen, FTS and WAL checks. Its hash starts with `37b9f099`. The production loader still uses the SC-004A identity. SC-006A carries the selection and verification of the binary to package. [Toolchain evidence](evidence/SC-004D/2026-11-28.md) · [Rebuild and canary evidence](evidence/SC-004E/2026-11-28.md)
 

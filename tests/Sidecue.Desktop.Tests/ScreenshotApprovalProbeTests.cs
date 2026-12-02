@@ -14,7 +14,7 @@ namespace Sidecue.Desktop.Tests;
 public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
 {
     [ScreenshotApprovalProbeFact]
-    public Task SelectsSyntheticWindowAndHonorsBothPreviewDecisions() =>
+    public Task HonorsScreenshotDecisionsInTheShell() =>
         ScreenshotNativeProbeTests.RunOnStaAsync(async (host, token) =>
         {
             // The STA helper supplies a temporary owner. Only the external fixture is a selection candidate for this test.
@@ -27,12 +27,22 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
             var shell = new MainWindow { Title = "Sidecue test " + target[ScreenshotApprovalProbeFactAttribute.Prefix.Length..] };
             string? temp = Environment.GetEnvironmentVariable("SIDECUE_APPROVAL_PROBE_TEMP");
             using var files = temp is null ? null : ScreenshotFileObservation.Start(temp);
+            bool cancelPicker = Environment.GetEnvironmentVariable("SIDECUE_APPROVAL_PROBE_PICKER_CANCEL") == "1";
             try
             {
                 shell.Show();
-                await ExerciseDecisionAsync(shell, target, targetSize, include: false, token);
+                if (cancelPicker)
+                {
+                    Assert.NotNull(files);
+                    await CancelBeforeSelectionAsync(shell, token);
+                }
+                else
+                {
+                    await ExerciseDecisionAsync(shell, target, targetSize, include: false, token);
+                }
                 files?.AssertUnchanged();
                 await ExerciseDecisionAsync(shell, target, targetSize, include: true, token);
+                if (cancelPicker) output.WriteLine("Picker cancellation and retry passed.");
             }
             finally
             {
@@ -46,6 +56,28 @@ public sealed class ScreenshotApprovalProbeTests(ITestOutputHelper output)
                     "File observation passed through shell close.", files.DataRootExisted);
             }
         });
+
+    private async Task CancelBeforeSelectionAsync(MainWindow shell, CancellationToken token)
+    {
+        shell.Activate();
+        await Dispatcher.Yield(DispatcherPriority.ApplicationIdle);
+        var choose = Assert.IsType<Button>(shell.FindName("CaptureScreenshotButton"));
+        var status = Assert.IsType<TextBlock>(shell.FindName("ScreenshotStatusText"));
+        Assert.True(choose.IsEnabled);
+        await ClickShellButtonAsync(shell, choose, token);
+        Assert.Equal("Choose a window or display.", status.Text);
+        await WindowsPickerFixture.CancelAsync(shell.Title, token);
+
+        // An unexpected modal preview would keep the capture button disabled until a decision.
+        while (!choose.IsEnabled)
+        {
+            Assert.Empty(shell.OwnedWindows.OfType<ScreenshotPreviewWindow>());
+            await Task.Delay(30, token);
+        }
+        Assert.Empty(shell.OwnedWindows.OfType<ScreenshotPreviewWindow>());
+        Assert.Equal("Screenshot canceled.", status.Text);
+        output.WriteLine("Picker Cancel returned the shell to ready without a preview.");
+    }
 
     private async Task ExerciseDecisionAsync(MainWindow shell, string target, NativeRect size, bool include,
         CancellationToken token)
