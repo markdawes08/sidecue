@@ -43,6 +43,7 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Generation stream | SC-016B connects one synthetic provider stream to that projection, with bounded cancellation and cleanup. | SC-016 retains full dependencies and owns authoritative lifecycle and UI synchronization, priority and durable outcomes. [Sequencing decision](DECISIONS.md#adr-018-local-generation-stream-pump) |
 | Transcript citations | SC-016C validates structured returned IDs against the exact synthetic transcript request. | SC-022B retains document scope, claim support and evidence UI acceptance. [Sequencing decision](DECISIONS.md#adr-020-local-transcript-citation-identity) |
 | Lifecycle-bound answer stream | SC-016D binds the existing local projection and pump to lifecycle transitions. | SC-016 retains provider-send and actual UI publication fencing, priority, durability and its original prerequisites. [Sequencing decision](DECISIONS.md#adr-022-local-lifecycle-bound-answer-stream) |
+| Answer display | SC-017D renders bounded, clearly labelled synthetic answer snapshots in a reusable WPF view. | SC-017A retains runtime wiring, access to full answers and serialized UI publication; SC-017C retains physical focus and sharing evidence. [Sequencing decision](DECISIONS.md#adr-023-local-answer-display) |
 | Manual request shaping | SC-018D shapes the four actions with versioned product instructions using synthetic requests. | SC-018A/C retain coordinator/UI integration, durable metadata, insufficient-context UX and factual grounding evaluation. [Sequencing decision](DECISIONS.md#adr-021-versioned-local-action-instructions) |
 
 ## Phase gates
@@ -561,6 +562,8 @@ Verification and evidence:
 Expected owned areas: `src/Sidecue.Application/Assistance/`, `tests/Sidecue.Application.Tests/Assistance/`.
 
 ### SC-017
+
+The standalone [SC-017D answer display](tasks/SC-017D.md) is an additional prerequisite of SC-017A; the original acceptance remains unchanged.
 
 **Coordination parent.** Execute one child from [SC-017 work blocks](tasks/SC-017.md). The original obligations below remain the parent completion criteria.
 

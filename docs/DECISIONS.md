@@ -26,6 +26,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-020](#adr-020-local-transcript-citation-identity) | Adopted | Reject structured citation IDs outside the frozen transcript request | Full retrieval, claim support and evidence UI remain on SC-022B |
 | [ADR-021](#adr-021-versioned-local-action-instructions) | Adopted | Shape manual action requests with versioned product templates | UI, durable history and grounding evaluation remain on SC-018A/C |
 | [ADR-022](#adr-022-local-lifecycle-bound-answer-stream) | Adopted | Bind the local answer projection and pump to lifecycle transitions | Provider admission, UI publication and all SC-016 acceptance remain required |
+| [ADR-023](#adr-023-local-answer-display) | Adopted | Render bounded synthetic answer snapshots in a reusable WPF view | Runtime integration, complete-answer access and physical overlay evidence remain required |
 
 ## ADR-013 Local transcript storage development
 
@@ -88,6 +89,12 @@ SC-018D adds the two distinct action values at the end of the existing enum, kee
 Adopted December 3, 2026. The existing lifecycle, bounded answer projection, synthetic stream pump and request-local citation checks have passed their local tests, but the projection is not yet synchronized with authoritative Clear, End or request replacement. Their completed local contracts support binding these components with synthetic providers on the current Windows PC. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Stream evidence](evidence/SC-016B/2026-12-03.md) · [Citation evidence](evidence/SC-016C/2026-12-03.md)
 
 SC-016D is an additional standalone prerequisite of SC-016. SC-016 retains all original dependencies, acceptance, verification and phase gates, including actual provider-send admission, UI publication, priority and durable status. This local binding does not prove those boundaries. If integration changes lifecycle or provider semantics, correct the shared path and repeat the affected tests. No user-data migration or runtime mode is needed.
+
+## ADR-023 Local answer display
+
+Adopted December 3, 2026. The transcript view has a tested WPF dispatcher host and the answer projection supplies bounded synthetic snapshots, including explicit terminal states. Their local evidence supports a reusable answer display without a live provider or integrated overlay. [Transcript view evidence](evidence/SC-011D/2026-12-02.md) · [Answer binding evidence](evidence/SC-016D/2026-12-03.md)
+
+SC-017D is a standalone prerequisite of SC-017A. The preview caps rendered text and labels truncation; SC-017A must provide access to the complete answer. A serialized test feed does not prove lifecycle-to-UI publication fencing or physical focus behavior. SC-016, SC-017A and SC-017C retain their original dependencies, acceptance and verification, including G0 and observer-side checks. If real integration changes event or display semantics, update the shared view and repeat affected checks. No user-data migration or provider access is required.
 
 ## Selections to resolve during implementation
 

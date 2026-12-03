@@ -4746,6 +4746,49 @@
       ]
     },
     {
+      "id": "SC-017D",
+      "phase": 2,
+      "title": "Render bounded synthetic answer states in a reusable WPF view",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-011D",
+        "SC-016D"
+      ],
+      "requires_gates": [],
+      "scope": [
+        "Create a reusable dispatcher-owned answer view and view model for explicitly serialized synthetic answer snapshots.",
+        "Distinguish streaming, partial, failed, cancelled and completion reasons; show unknown usage honestly and bound the rendered text."
+      ],
+      "acceptance": [
+        "The view preserves ordered current synthetic snapshots, distinguishes incomplete and completed answers, and explicitly labels any display truncation.",
+        "A bounded scrollable view renders without provider or storage work and does not request activation or focus."
+      ],
+      "validation": [
+        "Use a real WPF dispatcher and synthetic projection events to test state labels, ordered replacement, clear, usage and bounded display.",
+        "Run focused Desktop tests and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Desktop/Views/Overlay/",
+        "src/Sidecue.Desktop/ViewModels/",
+        "tests/Sidecue.Desktop.Tests/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-017D/2026-12-03.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null,
+      "instruction_file": "docs/tasks/SC-017D.md",
+      "prerequisites": [
+        "The local lifecycle-bound answer projection and existing WPF test host are available; use synthetic snapshots."
+      ],
+      "out_of_scope": [
+        "No overlay composition, command routing, provider calls, physical focus/sharing claims or authoritative UI publication fencing. SC-017A and SC-016 retain their original integration requirements."
+      ]
+    },
+    {
       "id": "SC-017",
       "phase": 2,
       "title": "Integrate the overlay and global commands",
@@ -4801,7 +4844,8 @@
       "depends_on": [
         "SC-002",
         "SC-011",
-        "SC-016"
+        "SC-016",
+        "SC-017D"
       ],
       "requires_gates": [
         "G0"
@@ -4845,6 +4889,9 @@
       },
       "evidence": [],
       "blockers": [],
+      "follow_ups": [
+        "Connect the SC-017D answer display to the actual synchronized lifecycle/UI publication boundary and provide access to the complete answer when its bounded preview is truncated."
+      ],
       "owner": null
     },
     {
