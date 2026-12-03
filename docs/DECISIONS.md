@@ -21,6 +21,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-015](#adr-015-local-assistance-profile-storage) | Adopted | Build profile storage against the reviewed local encrypted store | Store-backed context and SC-014 completion require full SC-008 |
 | [ADR-016](#adr-016-development-on-the-current-windows-pc) | Adopted | Develop transcript routing, presentation, context and generation through existing interfaces with synthetic fixtures | Production integration and milestone sign-off require their original external evidence |
 | [ADR-017](#adr-017-local-answer-projection-development) | Adopted | Develop a bounded answer-event projection against existing contracts | SC-016 retains all original prerequisites and integration acceptance |
+| [ADR-018](#adr-018-local-generation-stream-pump) | Adopted | Connect one synthetic generation stream to the local projection | SC-016 retains lifecycle, priority, durable outcome and publication obligations |
 
 ## ADR-013 Local transcript storage development
 
@@ -53,6 +54,12 @@ SC-010A/B/C still require G0 and full capture, storage, lifecycle and speech pre
 Adopted December 3, 2026. The local blocks in ADR-016 are complete and the remaining verification prerequisites still require physical input, an independent Windows environment or a configured provider. SC-007 supplies lifecycle and request-fence contracts; SC-014D supplies frozen synthetic snapshots; SC-015B supplies normalized generation events. Their local evidence supports developing a bounded in-memory answer projection without contacting a provider or an encrypted store. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
 
 SC-016A is a standalone prerequisite that serializes activation, invalidation and synthetic event projection. SC-016 retains its original SC-007, SC-014 and SC-015 prerequisites, scope, acceptance and validation, and also depends on SC-016A. It owns connecting the projection to the actual lifecycle, cancellation, priority, durable outcomes and the serialized UI publication boundary. No phase gate or external verification requirement changes. If integration reveals a mismatch between the projection and actual lifecycle/provider semantics, correct the shared component and repeat the affected tests before closing SC-016. No user data migration or runtime feature flag is required.
+
+## ADR-018 Local generation stream pump
+
+Adopted December 3, 2026. SC-014D supplies immutable synthetic snapshots, SC-015B supplies the provider interface and normalized stream adapter, and SC-016A supplies a bounded event projection. Their local evidence supports implementing one shared stream-pump path using synthetic provider fixtures. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md) · [Projection evidence](evidence/SC-016A/2026-12-03.md)
+
+SC-016B is a standalone prerequisite of SC-016. It connects the existing contracts for one request and bounds cancellation and cleanup; it does not authorize provider access or claim lifecycle/UI synchronization. SC-016 retains its original SC-007, SC-014 and SC-015 prerequisites and all original acceptance and verification, plus SC-016A/B as prerequisites. It owns manual priority, authoritative lifecycle fencing, durable status and serialized UI publication. No phase gate or external evidence requirement changes. If real integration exposes an incompatible provider or lifecycle assumption, correct the shared pump and repeat the affected tests. No user data migration or runtime mode is required.
 
 ## Selections to resolve during implementation
 

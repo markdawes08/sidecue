@@ -4503,6 +4503,48 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-016B",
+      "phase": 2,
+      "title": "Pump one generation stream into the answer projection",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-014D",
+        "SC-015B",
+        "SC-016A"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-016B.md",
+      "scope": [
+        "Connect one frozen snapshot and assistance-provider stream to the answer-event projection using synthetic fixtures.",
+        "Supply explicit failure or cancellation for unfinished streams and bound stream cleanup and concurrency."
+      ],
+      "acceptance": [
+        "Current synthetic streams preserve the request fence, produce ordered projected output and end with one terminal state. Missing terminal and provider failure cannot appear successful.",
+        "Cancellation returns promptly, stale results cannot change a replacement projection, and non-cooperative reads or disposal cannot create unbounded abandoned work."
+      ],
+      "validation": [
+        "Test partial output, completion-only, missing terminal, provider exception, malformed or foreign events, cancellation and supersession.",
+        "Exercise non-cooperative enumeration and disposal; verify bounded admission, no concurrent disposal, no late projection mutation and eventual cleanup."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Assistance/",
+        "tests/Sidecue.Application.Tests/Assistance/"
+      ],
+      "out_of_scope": [
+        "No live provider or store, lifecycle integration, priority scheduling, persistence or UI publication; SC-016 retains those obligations."
+      ],
+      "prerequisites": [
+        "Existing frozen snapshots, provider contracts and bounded projection are available; use synthetic providers."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-016B/2026-12-03.md"
+      ],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-016",
       "phase": 2,
       "title": "Coordinate cancellation and request priority",
@@ -4511,7 +4553,8 @@
         "SC-007",
         "SC-014",
         "SC-015",
-        "SC-016A"
+        "SC-016A",
+        "SC-016B"
       ],
       "requires_gates": [],
       "scope": [
@@ -4535,7 +4578,8 @@
       "evidence": [],
       "follow_ups": [
         "Check session, epoch and request fences at the serialized publication boundary; a prior IsCurrent check followed by an unsynchronized UI update is insufficient.",
-        "Bind SC-016A activation and invalidation to authoritative lifecycle session/epoch state and control ordering; reject stale snapshots at the synchronized publication boundary."
+        "Bind SC-016A activation and invalidation to authoritative lifecycle session/epoch state and control ordering; reject stale snapshots at the synchronized publication boundary.",
+        "Own and reuse the SC-016B pump within the coordinator, fence provider admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary."
       ],
       "blockers": [],
       "owner": null,

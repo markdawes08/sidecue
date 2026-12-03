@@ -152,10 +152,8 @@ public sealed class AnswerEventProjection
                         citationIds = evidence.CitationIds;
                         break;
                     case AnswerCompleted completed:
-                        if (completed.Text.Length > maxTextCharacters ||
-                            (text.Length > 0 && !string.Equals(completed.Text, text.ToString(), StringComparison.Ordinal)) ||
-                            !CitationsFit(completed.VerifiedCitationIds) || completed.ProviderId.Length > MaximumProviderMetadataCharacters ||
-                            completed.ModelId.Length > MaximumProviderMetadataCharacters) return FailProtocol();
+                        if (!CanRetainTerminal(completed) ||
+                            (text.Length > 0 && !string.Equals(completed.Text, text.ToString(), StringComparison.Ordinal))) return FailProtocol();
                         if (text.Length == 0) text.Append(completed.Text);
                         reportedVerifiedCitationIds = completed.VerifiedCitationIds;
                         providerId = completed.ProviderId;
@@ -181,6 +179,11 @@ public sealed class AnswerEventProjection
             return Result(AnswerProjectionOutcome.Applied);
         }
     }
+
+    internal bool CanRetainTerminal(AnswerCompleted completed) =>
+        completed.Text.Length <= maxTextCharacters && CitationsFit(completed.VerifiedCitationIds) &&
+        completed.ProviderId.Length <= MaximumProviderMetadataCharacters &&
+        completed.ModelId.Length <= MaximumProviderMetadataCharacters;
 
     private bool CitationsFit(ImmutableArray<CitationId> citations)
     {
