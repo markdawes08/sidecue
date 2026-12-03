@@ -127,7 +127,7 @@ public sealed record TranscriptContextEntry
     public override string ToString() => nameof(TranscriptContextEntry);
 }
 
-public enum ContextOmissionReason { TokenBudget, BeforeContextBoundary, ProvisionalExcluded }
+public enum ContextOmissionReason { TokenBudget, BeforeContextBoundary, ProvisionalExcluded, TranscriptGap }
 
 public sealed record ContextOmission
 {

@@ -4080,7 +4080,7 @@
       "id": "SC-014D",
       "phase": 2,
       "title": "Assemble bounded context from a frozen transcript",
-      "status": "ready",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-014",
       "depends_on": [
@@ -4124,9 +4124,11 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/SC-014D/2026-12-03.md"
+      ],
       "blockers": [],
-      "owner": null
+      "owner": "codex-root"
     },
     {
       "id": "SC-014B",
@@ -4180,6 +4182,11 @@
         ]
       },
       "evidence": [],
+      "follow_ups": [
+        "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
+        "Preserve source, time and reason provenance for known transcript gaps. SC-014D reports their count as an omission.",
+        "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected."
+      ],
       "blockers": [],
       "owner": null
     },
@@ -4330,6 +4337,9 @@
         ]
       },
       "evidence": [],
+      "follow_ups": [
+        "Bind input token counting to the exact provider request, including profile instructions, citation and gap notices, omissions and message framing. The SC-014D test counter does not establish model-budget compliance."
+      ],
       "blockers": [],
       "owner": null
     },

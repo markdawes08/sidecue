@@ -1,12 +1,14 @@
 # Current project context
 
-Updated December 2, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
+Updated December 3, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
 
 ## Next block on this PC
 
-**SC-014D** assembles bounded context from a frozen synthetic transcript. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-014.md#sc-014d)
+**SC-015A** builds the streaming generation adapter with a synthetic transport and the frozen context contract. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-015.md#sc-015a)
 
-SC-014D feeds the offline generation adapter blocks SC-015A/B. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+SC-015B covers cancellation, retries and provider selection. Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+SC-014D assembles a bounded snapshot from frozen synthetic transcript and profile inputs. It selects scoped revisions, applies the clear boundary, reports known gap counts and uses a whole-request token-counter seam. Core tests passed 27 of 27, Application tests 78 of 78 and replay tests 19 of 19. The counter is synthetic. The bounded recency heuristic can miss another fitting combination when token counts are nonadditive. SC-015A owns actual provider-format counting, and SC-014B retains store connection, multi-timeline history and detailed gap provenance. [Context evidence](evidence/SC-014D/2026-12-03.md)
 
 SC-011D adds a reusable virtualized transcript view and dispatcher-bound view model. A synthetic two-source pipeline test verified source and epoch isolation, provisional retractions, receipt-confirmed finals, amendments and gaps. The focused Desktop and shell tests passed on this PC. The view model pins one session timeline. SC-011B owns the bounded host layout and live-session wiring, and SC-012A retains recovered-timeline handling. [Transcript view evidence](evidence/SC-011D/2026-12-02.md)
 
