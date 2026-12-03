@@ -8,7 +8,7 @@ namespace Sidecue.Application.Context;
 /// <summary>Counts the complete provider input for one candidate transcript-only request.</summary>
 /// <remarks>
 /// Implementations must count the same serialized input the selected provider will receive,
-/// including profile instructions, question, action, language, evidence and citation labels,
+/// including profile and versioned action instructions, question, language, evidence and citation labels,
 /// omissions, provisional labels, separators, message framing and fixed overhead. Counts for
 /// individual strings are not necessarily additive. This contract does not provide a tokenizer.
 /// A counter shared across concurrent assemblies must support concurrent calls.

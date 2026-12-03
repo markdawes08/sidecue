@@ -8,4 +8,11 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Sidecue.Application.Tests" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="../../prompts/actions/v1/ask.txt" LogicalName="Sidecue.Actions.v1.ask.txt" />
+    <EmbeddedResource Include="../../prompts/actions/v1/recap.txt" LogicalName="Sidecue.Actions.v1.recap.txt" />
+    <EmbeddedResource Include="../../prompts/actions/v1/next-steps.txt" LogicalName="Sidecue.Actions.v1.next-steps.txt" />
+    <EmbeddedResource Include="../../prompts/actions/v1/suggest.txt" LogicalName="Sidecue.Actions.v1.suggest.txt" />
+    <EmbeddedResource Include="../../prompts/actions/v1/follow-up-questions.txt" LogicalName="Sidecue.Actions.v1.follow-up-questions.txt" />
+  </ItemGroup>
 </Project>

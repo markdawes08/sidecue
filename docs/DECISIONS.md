@@ -24,6 +24,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-018](#adr-018-local-generation-stream-pump) | Adopted | Connect one synthetic generation stream to the local projection | SC-016 retains lifecycle, priority, durable outcome and publication obligations |
 | [ADR-019](#adr-019-local-finalized-segment-lookup) | Adopted | Replace full-history scans with a scoped encrypted-store lookup | SC-010 integration and real-device gates remain unchanged |
 | [ADR-020](#adr-020-local-transcript-citation-identity) | Adopted | Reject structured citation IDs outside the frozen transcript request | Full retrieval, claim support and evidence UI remain on SC-022B |
+| [ADR-021](#adr-021-versioned-local-action-instructions) | Adopted | Shape manual action requests with versioned product templates | UI, durable history and grounding evaluation remain on SC-018A/C |
 
 ## ADR-013 Local transcript storage development
 
@@ -74,6 +75,12 @@ SC-010G uses the reviewed local SQLCipher binary and synthetic records to implem
 Adopted December 3, 2026. SC-014D supplies immutable transcript-only request snapshots with request-local citation IDs. SC-016B consumes provider answer events but treats their citation references as unverified reports. The completed local paths support checking those structured IDs against the exact supplied transcript without a live provider, retrieval index or UI. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Stream evidence](evidence/SC-016B/2026-12-03.md)
 
 SC-016C adds that identity check to the shared stream path and is an additional prerequisite of SC-016 and SC-022B. Those tasks retain their original dependencies, scope, acceptance and verification; SC-022B must extend the check when snapshots gain document or other evidence types. Membership does not establish whether evidence supports a claim, and this step does not parse inline citation text. No phase gate, external evidence requirement, schema or user-data migration changes. If real integration changes request or evidence semantics, update the shared check and repeat affected tests.
+
+## ADR-021 Versioned local action instructions
+
+Adopted December 3, 2026. SC-014D supplies immutable transcript-only snapshots and SC-015B formats the same OpenAI input for token counting and generation. The current request contract names Ask, Summarize and NextSteps but does not distinguish Suggest what to say from Follow-up questions, and the formatted request has no dedicated trusted action instruction. Synthetic local checks can establish request shaping without claiming a model follows it. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
+
+SC-018D adds the two distinct action values at the end of the existing enum, keeps current numeric values and source call sites compatible, pins a positive action-template version in the request and embeds versioned product templates from `prompts/actions/`. The constructor signature changes, so dependent binaries must be rebuilt together. The adapter rejects versions it cannot resolve before contacting a provider. Action instructions share the exact count/generation input; untrusted meeting content remains separate. The existing request contract is not yet durably stored, so no user-data migration is needed for this local step. Future versions must not change the meaning of a previously shipped template version. SC-018A/C retain all original dependencies and acceptance, including profile-template semantics, durable action/profile/model/template records, insufficient-context UX and factual grounding evaluation. No phase gate, live-provider requirement or supported-platform claim changes.
 
 ## Selections to resolve during implementation
 

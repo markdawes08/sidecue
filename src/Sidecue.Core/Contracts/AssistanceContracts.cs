@@ -51,7 +51,8 @@ public sealed record TokenBudget
     public int OutputTokens { get; }
 }
 
-public enum AssistAction { AnswerQuestion, Summarize, NextSteps }
+// Append new values so existing serialized numeric identities do not change.
+public enum AssistAction { AnswerQuestion, Summarize, NextSteps, SuggestWhatToSay, FollowUpQuestions }
 public enum AssistOutputProfile { Concise, Detailed }
 
 /// <summary>A transcript-only request. External knowledge and images are not accepted by this schema subset.</summary>
@@ -60,7 +61,7 @@ public sealed record AssistRequest
     public AssistRequest(ContractVersion version, AnswerFence fence, AssistAction action,
         ProfileVersionId profileVersionId, TranscriptCommitVersion transcriptCutoff,
         TimelinePosition contextStart, AssistOutputProfile outputProfile, TokenBudget budget,
-        string language, string? question = null)
+        string language, string? question = null, int actionTemplateVersion = 1)
     {
         ContractGuard.Version(version);
         ArgumentNullException.ThrowIfNull(fence);
@@ -68,6 +69,7 @@ public sealed record AssistRequest
         ArgumentNullException.ThrowIfNull(contextStart);
         ArgumentNullException.ThrowIfNull(budget);
         ContractGuard.Text(language, nameof(language));
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(actionTemplateVersion);
         EventGuard.Defined(action, nameof(action));
         EventGuard.Defined(outputProfile, nameof(outputProfile));
         if (action == AssistAction.AnswerQuestion)
@@ -89,6 +91,7 @@ public sealed record AssistRequest
         Budget = budget;
         Language = language;
         Question = question;
+        ActionTemplateVersion = actionTemplateVersion;
     }
 
     public ContractVersion Version { get; }
@@ -101,6 +104,8 @@ public sealed record AssistRequest
     public TokenBudget Budget { get; }
     public string Language { get; }
     public string? Question { get; }
+    /// <summary>The pinned version of the built-in action instruction.</summary>
+    public int ActionTemplateVersion { get; }
     public override string ToString() => $"AssistRequest {{ RequestId = {Fence.RequestId} }}";
 }
 

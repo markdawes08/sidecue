@@ -42,6 +42,7 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Answer projection | SC-016A serializes and bounds fenced answer-event projection with synthetic events. | SC-016 retains full SC-014 and SC-015 prerequisites and owns lifecycle, cancellation, priority, durability and actual publication integration. [Sequencing decision](DECISIONS.md#adr-017-local-answer-projection-development) |
 | Generation stream | SC-016B connects one synthetic provider stream to that projection, with bounded cancellation and cleanup. | SC-016 retains full dependencies and owns authoritative lifecycle and UI synchronization, priority and durable outcomes. [Sequencing decision](DECISIONS.md#adr-018-local-generation-stream-pump) |
 | Transcript citations | SC-016C validates structured returned IDs against the exact synthetic transcript request. | SC-022B retains document scope, claim support and evidence UI acceptance. [Sequencing decision](DECISIONS.md#adr-020-local-transcript-citation-identity) |
+| Manual request shaping | SC-018D shapes the four actions with versioned product instructions using synthetic requests. | SC-018A/C retain coordinator/UI integration, durable metadata, insufficient-context UX and factual grounding evaluation. [Sequencing decision](DECISIONS.md#adr-021-versioned-local-action-instructions) |
 
 ## Phase gates
 
@@ -587,6 +588,8 @@ Verification and evidence:
 Expected owned areas: `src/Sidecue.Desktop/Views/Overlay/`, `src/Sidecue.Desktop/ViewModels/Overlay/`, `src/Sidecue.Windows/Hotkeys/`, `tests/Sidecue.Ui.Tests/Overlay/`, `docs/evidence/SC-017/`.
 
 ### SC-018
+
+The standalone [SC-018D request-shaping block](tasks/SC-018D.md) is an additional prerequisite of SC-018A; the original feature acceptance remains unchanged.
 
 **Coordination parent.** Execute one child from [SC-018 work blocks](tasks/SC-018.md). The original obligations below remain the parent completion criteria.
 

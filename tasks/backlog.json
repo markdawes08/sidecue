@@ -4921,6 +4921,54 @@
       "owner": null
     },
     {
+      "id": "SC-018D",
+      "phase": 2,
+      "title": "Shape manual action requests with versioned prompts",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-014D",
+        "SC-015B",
+        "SC-016C"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-018D.md",
+      "scope": [
+        "Add distinct request actions for Suggest what to say and Follow-up questions, retaining existing action values.",
+        "Pin and embed versioned product action templates, and use the correct trusted instruction in the exact OpenAI count and generation input."
+      ],
+      "acceptance": [
+        "Supported actions resolve their pinned version to distinct instructions; unknown versions fail before provider access and existing enum values and request call sites remain compatible.",
+        "Count and generation requests have identical action instructions and input. Instructions acknowledge uncertain context and prohibit inventing meeting facts or unauthorized actions.",
+        "Product prompts are packaged from prompts/actions; agent instructions, source snapshots, evidence and private notes are excluded from application builds."
+      ],
+      "validation": [
+        "Test action/version validation, resource packaging and request parity with synthetic profiles and snapshots, including missing and provisional context and image/schema compatibility.",
+        "Check unknown versions before counting/sending and safe diagnostic representations; rerun affected context and generation tests."
+      ],
+      "owned_areas": [
+        "prompts/actions/",
+        "src/Sidecue.Core/Contracts/",
+        "src/Sidecue.Application/Actions/",
+        "src/Sidecue.Application/Sidecue.Application.csproj",
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Application.Tests/Actions/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "No live provider, action UI, durable artifacts, automatic suggestions, claim-support evaluation or claim of model compliance; SC-018A/C retain those obligations."
+      ],
+      "prerequisites": [
+        "Use completed frozen transcript snapshots and the OpenAI request formatter with synthetic providers; do not use real credentials."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-018D/2026-12-03.md"
+      ],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-018",
       "phase": 2,
       "title": "Deliver manual meeting actions and usage feedback",
@@ -4973,7 +5021,8 @@
       "depends_on": [
         "SC-014",
         "SC-016",
-        "SC-017"
+        "SC-017",
+        "SC-018D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-018.md",
@@ -4998,7 +5047,8 @@
         "No automatic suggestions, usage UI, live-model defaults or new coordinator behavior."
       ],
       "prerequisites": [
-        "Profiles, immutable snapshots, request coordinator and integrated overlay commands are ready."
+        "Profiles, immutable snapshots, request coordinator and integrated overlay commands are ready.",
+        "Use SC-018D action requests, define saved follow-up-template semantics, and retain action/template/profile/model identity in durable artifacts."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -5017,7 +5067,8 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Before wiring desktop generation, connect the SC-015B configuration to explicit user provider enablement and protected credentials. Handle configuration changes and cancellation without sending to a disabled provider. First-run setup remains on SC-030A."
+        "Before wiring desktop generation, connect the SC-015B configuration to explicit user provider enablement and protected credentials. Handle configuration changes and cancellation without sending to a disabled provider. First-run setup remains on SC-030A.",
+        "Define whether and how the saved profile follow-up template applies to Follow-up questions, and persist the pinned action/template/profile/model identity with the integrated artifact."
       ],
       "blockers": [],
       "owner": null
