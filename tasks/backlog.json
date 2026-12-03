@@ -4651,6 +4651,51 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-016D",
+      "phase": 2,
+      "title": "Bind local answer stream projection to session lifecycle",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-007",
+        "SC-016A",
+        "SC-016B",
+        "SC-016C"
+      ],
+      "requires_gates": [],
+      "scope": [
+        "Bind the bounded answer projection and one reusable stream pump to authoritative lifecycle request transitions.",
+        "Serialize projection event application with replacement, clear, end, recovery and disposal; preserve Pause and Hide semantics."
+      ],
+      "acceptance": [
+        "A superseded, cleared, ended or recovered request cannot mutate the lifecycle-owned projection; accepted stream events and lifecycle terminal state remain consistent.",
+        "One pump retains its bounded admission through deferred provider cleanup. No provider or cancellation callback runs under lifecycle synchronization."
+      ],
+      "validation": [
+        "Deterministic synthetic provider tests exercise the real lifecycle, stream pump and projection across success, failure, cancellation and invalidation interleavings.",
+        "Run affected application tests and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Assistance/",
+        "src/Sidecue.Application/Sessions/",
+        "tests/Sidecue.Application.Tests/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-016D/2026-12-03.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null,
+      "instruction_file": "docs/tasks/SC-016D.md",
+      "prerequisites": [
+        "Completed lifecycle, local projection, stream pump and transcript citation contracts; synthetic providers only."
+      ],
+      "out_of_scope": [
+        "No live provider, UI publication, durable answer persistence, manual priority or provider-send admission guarantee. SC-016 retains all original integration acceptance and dependencies."
+      ]
+    },
+    {
       "id": "SC-016",
       "phase": 2,
       "title": "Coordinate cancellation and request priority",
@@ -4661,7 +4706,8 @@
         "SC-015",
         "SC-016A",
         "SC-016B",
-        "SC-016C"
+        "SC-016C",
+        "SC-016D"
       ],
       "requires_gates": [],
       "scope": [
@@ -4685,8 +4731,8 @@
       "evidence": [],
       "follow_ups": [
         "Check session, epoch and request fences at the serialized publication boundary; a prior IsCurrent check followed by an unsynchronized UI update is insufficient.",
-        "Bind SC-016A activation and invalidation to authoritative lifecycle session/epoch state and control ordering; reject stale snapshots at the synchronized publication boundary.",
-        "Own and reuse the SC-016B pump within the coordinator, fence provider admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary."
+        "Integrate the lifecycle-bound projection with the actual serialized UI mutation and reject snapshots made stale after they were returned.",
+        "Use the lifecycle-owned SC-016D pump in product composition, fence provider-send admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary."
       ],
       "blockers": [],
       "owner": null,

@@ -1,4 +1,6 @@
+using System.Collections.Immutable;
 using Sidecue.Application.Abstractions;
+using Sidecue.Application.Assistance;
 using Sidecue.Core.Contracts;
 
 namespace Sidecue.Application.Sessions;
@@ -16,6 +18,10 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private readonly SemaphoreSlim clears = new(1, 1);
     private readonly CancellationTokenSource admissionClosed = new();
     private readonly HashSet<RequestId> usedRequestIds = [];
+    private readonly AnswerEventProjection answerProjection = new();
+    private AnswerStreamPump? answerPump;
+    private long answerControlVersion = -1;
+    private bool answerPresent;
     private const int MaximumRequestIds = 4096;
     private readonly SessionId session;
     private readonly ISessionClock clock;
@@ -51,6 +57,39 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     }
 
     public LifecycleSnapshot Snapshot { get { lock (sync) return snapshot; } }
+
+    // Internal until SC-016 supplies authoritative UI publication and provider send admission.
+    internal AnswerProjectionSnapshot AnswerSnapshot { get { lock (sync) return answerProjection.Snapshot; } }
+
+    internal void ConfigureAnswerProvider(IAssistanceProvider provider, TimeSpan? cleanupTimeout = null)
+    {
+        ArgumentNullException.ThrowIfNull(provider);
+        lock (sync)
+        {
+            ThrowIfDisposed();
+            if (answerPump is not null) throw new InvalidOperationException("An answer provider is already configured.");
+            answerPump = new AnswerStreamPump(provider, new LifecycleAnswerProjection(this), cleanupTimeout);
+        }
+    }
+
+    /// <summary>The caller must keep the permit alive until this operation has stopped.</summary>
+    internal async Task<AnswerStreamPumpResult> RunAnswerAsync(GenerationPermit permit, ContextSnapshot context, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(permit);
+        ArgumentNullException.ThrowIfNull(context);
+        AnswerStreamPump pump;
+        lock (sync)
+        {
+            ThrowIfDisposed();
+            pump = answerPump ?? throw new InvalidOperationException("No answer provider is configured.");
+            if (!ReferenceEquals(generation, permit) || context.Fence != permit.Fence || endRequested || recoveryRequested)
+                return new AnswerStreamPumpResult(AnswerStreamPumpOutcome.Stale);
+        }
+        // Token registration and provider invocation occur outside the lifecycle lock. A clear
+        // racing this admission is still rejected by the bound projection before every apply.
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(permit.CancellationToken, cancellationToken);
+        return await pump.RunAsync(context, linked.Token).ConfigureAwait(false);
+    }
 
     public async Task StartAsync(CancellationToken cancellationToken = default)
     {
@@ -188,6 +227,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             contextReady = ready.Task;
             old = generation;
             generation = null;
+            InvalidateAnswer();
             snapshot = snapshot with { ContextEpoch = epoch, ContextStart = boundary, ActiveRequest = null,
                 Generation = old is null ? snapshot.Generation : SessionGenerationState.Cancelled };
         }
@@ -229,7 +269,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             try
             {
                 GenerationPermit? previous;
-                GenerationPermit next;
+                GenerationPermit? next = null;
+                bool activationFailed = false;
                 lock (sync)
                 {
                     ThrowIfDisposed();
@@ -240,14 +281,33 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                         throw new ArgumentException("A foreground request ID cannot be reused.", nameof(request));
                     if (usedRequestIds.Count >= MaximumRequestIds)
                         throw new InvalidOperationException("The session request identity limit was reached.");
-                    usedRequestIds.Add(request);
+                    // Reserve a later control version for Clear/End even if activation succeeds.
+                    if (answerControlVersion >= long.MaxValue - 1)
+                        throw new InvalidOperationException("The answer control version limit was reached.");
                     previous = generation;
-                    next = new GenerationPermit(new AnswerFence(session, snapshot.ContextEpoch, request));
-                    generation = next;
-                    snapshot = snapshot with { ActiveRequest = next.Fence, Generation = SessionGenerationState.BuildingContext };
+                    var fence = new AnswerFence(session, snapshot.ContextEpoch, request);
+                    // Activation consumes its version even on failure. Do not expose a permit
+                    // or retain the superseded generation if the projection rejects it.
+                    AnswerProjectionResult activated = answerProjection.Activate(++answerControlVersion, fence);
+                    if (activated.Outcome != AnswerProjectionOutcome.Applied)
+                    {
+                        generation = null;
+                        answerPresent = false;
+                        snapshot = snapshot with { ActiveRequest = null, Generation = SessionGenerationState.Failed };
+                        activationFailed = true;
+                    }
+                    else
+                    {
+                        answerPresent = true;
+                        usedRequestIds.Add(request);
+                        next = new GenerationPermit(fence);
+                        generation = next;
+                        snapshot = snapshot with { ActiveRequest = fence, Generation = SessionGenerationState.BuildingContext };
+                    }
                 }
                 previous?.Cancel();
-                return next;
+                if (activationFailed) throw new InvalidOperationException("Answer projection activation failed.");
+                return next!;
             }
             finally { commands.Release(); }
         }
@@ -265,6 +325,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(fence);
         lock (sync)
         {
+            // A bound pump owns the Started transition as part of projection application.
+            if (answerPump is not null) return false;
             if (endRequested || recoveryRequested || generation?.Fence != fence || snapshot.Generation != SessionGenerationState.BuildingContext) return false;
             snapshot = snapshot with { Generation = SessionGenerationState.Streaming };
             return true;
@@ -274,14 +336,18 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     public bool FailGeneration(AnswerFence fence)
     {
         ArgumentNullException.ThrowIfNull(fence);
+        GenerationPermit? previous;
         lock (sync)
         {
             if (endRequested || recoveryRequested || generation?.Fence != fence ||
                 snapshot.Generation is not (SessionGenerationState.BuildingContext or SessionGenerationState.Streaming)) return false;
+            previous = generation;
             generation = null;
+            InvalidateAnswer();
             snapshot = snapshot with { ActiveRequest = null, Generation = SessionGenerationState.Failed };
-            return true;
         }
+        previous?.Cancel();
+        return true;
     }
 
     public bool CompleteGeneration(AnswerFence fence)
@@ -289,9 +355,12 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         ArgumentNullException.ThrowIfNull(fence);
         lock (sync)
         {
+            // Bound requests can complete only through an accepted provider terminal.
+            if (answerPump is not null) return false;
             if (endRequested || recoveryRequested || generation?.Fence != fence ||
                 snapshot.Generation is not (SessionGenerationState.BuildingContext or SessionGenerationState.Streaming)) return false;
             generation = null;
+            InvalidateAnswer();
             snapshot = snapshot with { ActiveRequest = null, Generation = SessionGenerationState.Completed };
             return true;
         }
@@ -322,6 +391,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                     opening = openingCancellation;
                     old = generation;
                     generation = null;
+                    InvalidateAnswer();
                     snapshot = snapshot with { State = SessionLifecycleState.Stopping, ActiveRequest = null,
                         Generation = old is null ? snapshot.Generation : SessionGenerationState.Cancelled };
                 }
@@ -410,6 +480,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                 opening = openingCancellation;
                 old = generation;
                 generation = null;
+                InvalidateAnswer();
                 snapshot = snapshot with { State = SessionLifecycleState.RecoveryRequired, ActiveRequest = null,
                     Generation = old is null ? snapshot.Generation : SessionGenerationState.Cancelled, Error = category };
             }
@@ -580,6 +651,74 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         catch (AggregateException) { }
     }
 
+    // Called only under sync. Each invalidation consumes a version only when an answer
+    // exists; there can be at most one per successfully admitted, bounded request ID.
+    private void InvalidateAnswer()
+    {
+        if (!answerPresent) return;
+        answerProjection.Invalidate(++answerControlVersion);
+        answerPresent = false;
+    }
+
+    private sealed class LifecycleAnswerProjection(SessionLifecycleCoordinator owner) : IAnswerProjectionPort
+    {
+        public AnswerProjectionSnapshot Snapshot
+        {
+            get { lock (owner.sync) return owner.answerProjection.Snapshot; }
+        }
+
+        public bool IsActiveFence(AnswerFence fence)
+        {
+            lock (owner.sync)
+                return owner.IsCurrentAnswer(fence) && owner.answerProjection.IsActiveFence(fence);
+        }
+
+        public bool CanRetainCitations(ImmutableArray<CitationId> citations) => owner.answerProjection.CanRetainCitations(citations);
+        public bool CanRetainTerminal(AnswerCompleted completed) => owner.answerProjection.CanRetainTerminal(completed);
+
+        public AnswerProjectionResult Apply(AnswerEvent answerEvent)
+        {
+            lock (owner.sync)
+            {
+                if (!owner.IsCurrentAnswer(answerEvent.Header.Fence))
+                    return new AnswerProjectionResult(AnswerProjectionOutcome.Stale, owner.answerProjection.Snapshot);
+
+                AnswerProjectionResult result = owner.answerProjection.Apply(answerEvent);
+                if (result.Outcome == AnswerProjectionOutcome.ProtocolFailure)
+                {
+                    owner.generation = null;
+                    owner.snapshot = owner.snapshot with { ActiveRequest = null, Generation = SessionGenerationState.Failed };
+                }
+                else if (result.Outcome == AnswerProjectionOutcome.Applied)
+                {
+                    SessionGenerationState? state = result.Snapshot.State switch
+                    {
+                        AnswerProjectionState.Streaming => SessionGenerationState.Streaming,
+                        AnswerProjectionState.Completed => SessionGenerationState.Completed,
+                        AnswerProjectionState.Cancelled => SessionGenerationState.Cancelled,
+                        AnswerProjectionState.Failed => SessionGenerationState.Failed,
+                        _ => null
+                    };
+                    if (state is { } current)
+                    {
+                        if (current != SessionGenerationState.Streaming) owner.generation = null;
+                        owner.snapshot = owner.snapshot with
+                        {
+                            Generation = current,
+                            ActiveRequest = current == SessionGenerationState.Streaming ? owner.generation?.Fence : null
+                        };
+                    }
+                }
+                return result;
+            }
+        }
+    }
+
+    // The caller holds sync. The projection then takes its own lock, preserving the
+    // pump -> lifecycle -> projection order without calling pump or provider code.
+    private bool IsCurrentAnswer(AnswerFence fence) => !disposed && !endRequested && !recoveryRequested &&
+        generation?.Fence == fence && snapshot.Generation is SessionGenerationState.BuildingContext or SessionGenerationState.Streaming;
+
     private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(disposed, this);
 
     public async ValueTask DisposeAsync()
@@ -596,6 +735,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             opening = openingCancellation;
             old = generation;
             generation = null;
+            InvalidateAnswer();
         }
         Cancel(admissionClosed);
         Cancel(opening);

@@ -4,7 +4,7 @@ This plan translates the architecture into small implementation tasks. Read [AGE
 
 ## How to select and complete work
 
-One prompt defaults to **one executable leaf**, its focused checks, evidence and handoff. The original SC-000 through SC-034 IDs remain feature-level acceptance boundaries. SC-000 is already complete; SC-007 and SC-016 remain focused standalone leaves. SC-016A/B/C are independent prerequisites of SC-016. Other parents list smaller children such as SC-001A. A request for "the next block" or a parent ID selects one eligible leaf, not the whole feature. Broader work requires an explicit user request.
+One prompt defaults to **one executable leaf**, its focused checks, evidence and handoff. The original SC-000 through SC-034 IDs remain feature-level acceptance boundaries. SC-000 is already complete; SC-007 and SC-016 remain focused standalone leaves. SC-016A/B/C/D are independent prerequisites of SC-016. Other parents list smaller children such as SC-001A. A request for "the next block" or a parent ID selects one eligible leaf, not the whole feature. Broader work requires an explicit user request.
 
 1. Read AGENTS.md and PROJECT_STATE.md. Run `powershell -NoProfile -File tools/show-task.ps1`, or add `-Id SC-001A` for a leaf / `-Id SC-001` for its next eligible child. Use `-Owner <agent-id>` to resume work assigned to that identity. Without an owner, automatic selection considers only unowned leaves; explicit IDs report ownership conflicts without reassigning them. The command is read-only and prints the selected backlog slice and parent acceptance, so an agent need not read the entire ledger.
 2. Read the leaf's `instruction_file`, relevant contracts and original parent acceptance. Inspect the working tree. Check external prerequisites before claiming the leaf in backlog.json; availability is not implied by dependency readiness.
@@ -42,6 +42,7 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Answer projection | SC-016A serializes and bounds fenced answer-event projection with synthetic events. | SC-016 retains full SC-014 and SC-015 prerequisites and owns lifecycle, cancellation, priority, durability and actual publication integration. [Sequencing decision](DECISIONS.md#adr-017-local-answer-projection-development) |
 | Generation stream | SC-016B connects one synthetic provider stream to that projection, with bounded cancellation and cleanup. | SC-016 retains full dependencies and owns authoritative lifecycle and UI synchronization, priority and durable outcomes. [Sequencing decision](DECISIONS.md#adr-018-local-generation-stream-pump) |
 | Transcript citations | SC-016C validates structured returned IDs against the exact synthetic transcript request. | SC-022B retains document scope, claim support and evidence UI acceptance. [Sequencing decision](DECISIONS.md#adr-020-local-transcript-citation-identity) |
+| Lifecycle-bound answer stream | SC-016D binds the existing local projection and pump to lifecycle transitions. | SC-016 retains provider-send and actual UI publication fencing, priority, durability and its original prerequisites. [Sequencing decision](DECISIONS.md#adr-022-local-lifecycle-bound-answer-stream) |
 | Manual request shaping | SC-018D shapes the four actions with versioned product instructions using synthetic requests. | SC-018A/C retain coordinator/UI integration, durable metadata, insufficient-context UX and factual grounding evaluation. [Sequencing decision](DECISIONS.md#adr-021-versioned-local-action-instructions) |
 
 ## Phase gates
@@ -534,7 +535,7 @@ Expected owned areas: `src/Sidecue.Infrastructure/Generation/`, `tests/Sidecue.I
 
 ### SC-016
 
-The standalone [SC-016A local projection](tasks/SC-016A.md), [SC-016B stream pump](tasks/SC-016B.md) and [SC-016C citation check](tasks/SC-016C.md) are additional prerequisites. The original task below remains the integration and acceptance boundary.
+The standalone [SC-016A local projection](tasks/SC-016A.md), [SC-016B stream pump](tasks/SC-016B.md), [SC-016C citation check](tasks/SC-016C.md) and [SC-016D lifecycle binding](tasks/SC-016D.md) are additional prerequisites. The original task below remains the integration and acceptance boundary.
 
 **Coordinate cancellation and request priority**
 

@@ -22,11 +22,16 @@ public sealed record AnswerStreamPumpResult(AnswerStreamPumpOutcome Outcome, Eve
 public sealed class AnswerStreamPump
 {
     private readonly IAssistanceProvider provider;
-    private readonly AnswerEventProjection projection;
+    private readonly IAnswerProjectionPort projection;
     private readonly TimeSpan cleanupTimeout;
     private int busy;
 
-    public AnswerStreamPump(IAssistanceProvider provider, AnswerEventProjection projection, TimeSpan? cleanupTimeout = null)
+    internal AnswerStreamPump(IAssistanceProvider provider, AnswerEventProjection projection, TimeSpan? cleanupTimeout = null)
+        : this(provider, new StandaloneProjectionPort(projection), cleanupTimeout)
+    {
+    }
+
+    internal AnswerStreamPump(IAssistanceProvider provider, IAnswerProjectionPort projection, TimeSpan? cleanupTimeout = null)
     {
         this.provider = provider ?? throw new ArgumentNullException(nameof(provider));
         this.projection = projection ?? throw new ArgumentNullException(nameof(projection));
@@ -238,7 +243,21 @@ public sealed class AnswerStreamPump
     private sealed record WorkerResult(AnswerStreamPumpResult Result, Task? DeferredCleanup);
     private sealed record CancellationSignal(RunState State, TaskCompletionSource Completion);
 
-    private sealed class RunState(AnswerEventProjection projection, AnswerFence fence, CancellationToken callerToken)
+    private sealed class StandaloneProjectionPort : IAnswerProjectionPort
+    {
+        private readonly AnswerEventProjection projection;
+
+        public StandaloneProjectionPort(AnswerEventProjection projection) =>
+            this.projection = projection ?? throw new ArgumentNullException(nameof(projection));
+
+        public AnswerProjectionSnapshot Snapshot => projection.Snapshot;
+        public bool IsActiveFence(AnswerFence fence) => projection.IsActiveFence(fence);
+        public bool CanRetainCitations(ImmutableArray<CitationId> citations) => projection.CanRetainCitations(citations);
+        public bool CanRetainTerminal(AnswerCompleted completed) => projection.CanRetainTerminal(completed);
+        public AnswerProjectionResult Apply(AnswerEvent answerEvent) => projection.Apply(answerEvent);
+    }
+
+    private sealed class RunState(IAnswerProjectionPort projection, AnswerFence fence, CancellationToken callerToken)
     {
         private readonly object sync = new();
         private bool stopped;
