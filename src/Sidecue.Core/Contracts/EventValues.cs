@@ -32,7 +32,8 @@ public enum EventErrorCategory
     CorruptData,
     Cancelled,
     UnsupportedCapability,
-    ContextLimitExceeded
+    ContextLimitExceeded,
+    ProviderTimeout
 }
 
 /// <summary>An anonymous provider label scoped to a source connection, not a person's identity.</summary>

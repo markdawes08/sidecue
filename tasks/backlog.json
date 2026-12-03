@@ -4348,7 +4348,7 @@
       "id": "SC-015B",
       "phase": 2,
       "title": "Bound generation cancellation, retries and provider selection",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-015",
       "depends_on": [
@@ -4396,12 +4396,12 @@
           1
         ]
       },
-      "evidence": [],
-      "follow_ups": [
-        "SC-015A rejects every non-null profile output schema before network access. Define supported schema semantics, validate model capability and use the same supported schema in the count and generation requests."
+      "evidence": [
+        "docs/evidence/SC-015B/2026-12-03.md"
       ],
+      "follow_ups": [],
       "blockers": [],
-      "owner": null
+      "owner": "codex-root"
     },
     {
       "id": "SC-015C",
@@ -4821,6 +4821,9 @@
         ]
       },
       "evidence": [],
+      "follow_ups": [
+        "Before wiring desktop generation, connect the SC-015B configuration to explicit user provider enablement and protected credentials. Handle configuration changes and cancellation without sending to a disabled provider. First-run setup remains on SC-030A."
+      ],
       "blockers": [],
       "owner": null
     },

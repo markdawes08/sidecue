@@ -7,17 +7,19 @@ using Sidecue.Core.Contracts;
 
 namespace Sidecue.Infrastructure.Generation;
 
-/// <summary>Evaluated image support tied to one immutable model configuration.</summary>
+/// <summary>Evaluated capabilities tied to one immutable model configuration.</summary>
 public sealed record OpenAiModelCapability
 {
-    public OpenAiModelCapability(GenerationConfiguration generation, bool supportsImages)
+    public OpenAiModelCapability(GenerationConfiguration generation, bool supportsImages, bool supportsStructuredOutput = false)
     {
         Generation = generation ?? throw new ArgumentNullException(nameof(generation));
         SupportsImages = supportsImages;
+        SupportsStructuredOutput = supportsStructuredOutput;
     }
 
     public GenerationConfiguration Generation { get; }
     public bool SupportsImages { get; }
+    public bool SupportsStructuredOutput { get; }
 }
 
 /// <summary>Normalizes OpenAI Responses streams into Sidecue's application events.</summary>
@@ -29,7 +31,7 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
     private readonly OpenAiModelCapability capability;
     private readonly IOpenAiResponsesTransport transport;
 
-    public OpenAiGenerationAdapter(AssistanceProfileVersion profile, OpenAiModelCapability capability, IOpenAiResponsesTransport transport)
+    internal OpenAiGenerationAdapter(AssistanceProfileVersion profile, OpenAiModelCapability capability, IOpenAiResponsesTransport transport)
     {
         this.profile = profile ?? throw new ArgumentNullException(nameof(profile));
         this.capability = capability ?? throw new ArgumentNullException(nameof(capability));
@@ -75,7 +77,7 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
             if (snapshot.Request.ProfileVersionId != profile.Id ||
                 snapshot.Generation != settings.Generation ||
                 snapshot.Generation != capability.Generation ||
-                profile.Settings.OutputSchema is not null ||
+                (profile.Settings.OutputSchema is not null && !capability.SupportsStructuredOutput) ||
                 !string.Equals(snapshot.Generation.Provider.ProviderId, "openai", StringComparison.Ordinal) ||
                 snapshot.Request.Budget.InputTokens > settings.Budget.InputTokens ||
                 snapshot.Request.Budget.OutputTokens > settings.Budget.OutputTokens ||

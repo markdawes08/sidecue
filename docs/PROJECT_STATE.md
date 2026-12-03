@@ -4,11 +4,13 @@ Updated December 3, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-**SC-015B** handles enabled-provider configuration, bounded retries, timeout classification and profile output schemas. Run `powershell -NoProfile -File tools/show-task.ps1` for the current selection. [Task card](tasks/SC-015.md#sc-015b)
+There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfile -File tools/show-task.ps1` for the current blockers and dependencies. The open verification needs are listed below. Do not bypass a gate or start an unready task.
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
-SC-015A adds an OpenAI streaming adapter with a synthetic transport and an HTTP transport. It counts the formatted input through OpenAI before sending the generation request, preserves request identity and reports bounded, content-free failures. Fixture tests cover both transports without a real provider call. An oversized input fails before generation; automatic reassembly, enabled-provider resolution, schema support, approved screenshot wiring and live-model verification remain open. [Generation evidence](evidence/SC-015A/2026-12-03.md)
+SC-015B adds explicit provider/configuration matching, bounded retry and cancellation, typed timeouts, conservative rate-limit handling and a validated strict-schema subset. The focused generation suite passed 73 of 73 synthetic tests. No live provider was contacted. SC-015C requires full SC-014 and a separately enabled provider test; SC-018A tracks wiring user settings and protected credentials before desktop generation. [Generation evidence](evidence/SC-015B/2026-12-03.md)
+
+SC-015A adds an OpenAI streaming adapter with a synthetic transport and an HTTP transport. It counts the formatted input through OpenAI before sending the generation request, preserves request identity and reports bounded, content-free failures. An oversized input fails before generation; automatic reassembly and approved screenshot wiring remain open. [Adapter evidence](evidence/SC-015A/2026-12-03.md)
 
 SC-014D assembles a bounded snapshot from frozen synthetic transcript and profile inputs. It selects scoped revisions, applies the clear boundary, reports known gap counts and uses a whole-request token-counter seam. Core tests passed 27 of 27, Application tests 78 of 78 and replay tests 19 of 19. The assembly counter is synthetic. The bounded recency heuristic can miss another fitting combination when token counts are nonadditive. SC-014B retains store connection, multi-timeline history and detailed gap provenance. [Context evidence](evidence/SC-014D/2026-12-03.md)
 

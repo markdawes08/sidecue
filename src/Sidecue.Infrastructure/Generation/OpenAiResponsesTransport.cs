@@ -16,13 +16,18 @@ public interface IOpenAiResponsesTransport
 /// <summary>A content-free provider failure.</summary>
 public sealed class OpenAiTransportException : Exception
 {
-    public OpenAiTransportException(EventErrorCategory category)
+    public OpenAiTransportException(EventErrorCategory category, bool? isRetryable = null, TimeSpan? retryAfter = null)
         : base("The generation provider request failed.")
     {
         Category = category;
+        IsRetryable = isRetryable ?? category is EventErrorCategory.ProviderRateLimit or
+            EventErrorCategory.ProviderUnavailable or EventErrorCategory.ProviderTimeout;
+        RetryAfter = retryAfter;
     }
 
     public EventErrorCategory Category { get; }
+    public bool IsRetryable { get; }
+    public TimeSpan? RetryAfter { get; }
 }
 
 /// <summary>HTTPS Responses transport with a privately resolved configured credential.</summary>
@@ -50,7 +55,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         ArgumentNullException.ThrowIfNull(payload);
         using HttpRequestMessage request = await CreateRequestAsync(CountEndpoint, payload.CountBody, ct).ConfigureAwait(false);
         using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
-        ThrowIfUnsuccessful(response);
+        await ThrowIfUnsuccessfulAsync(response, ct).ConfigureAwait(false);
         await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         string json = await ReadBoundedAsync(reader, ct).ConfigureAwait(false);
@@ -72,7 +77,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         ArgumentNullException.ThrowIfNull(payload);
         using HttpRequestMessage request = await CreateRequestAsync(ResponsesEndpoint, payload.StreamBody, ct).ConfigureAwait(false);
         using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
-        ThrowIfUnsuccessful(response);
+        await ThrowIfUnsuccessfulAsync(response, ct).ConfigureAwait(false);
         await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
         var data = new StringBuilder();
@@ -128,6 +133,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
     {
         try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (OperationCanceledException) { throw new OpenAiTransportException(EventErrorCategory.ProviderTimeout); }
         catch (Exception error) when (IsOperational(error)) { throw new OpenAiTransportException(EventErrorCategory.ProviderUnavailable); }
     }
 
@@ -148,16 +154,57 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
     private static bool IsOperational(Exception error) =>
         error is not (OutOfMemoryException or StackOverflowException or AccessViolationException);
 
-    private static void ThrowIfUnsuccessful(HttpResponseMessage response)
+    private static async Task ThrowIfUnsuccessfulAsync(HttpResponseMessage response, CancellationToken ct)
     {
         if (response.IsSuccessStatusCode) return;
         EventErrorCategory category = (int)response.StatusCode switch
         {
             401 or 403 => EventErrorCategory.ProviderAuthentication,
+            408 => EventErrorCategory.ProviderTimeout,
             429 => EventErrorCategory.ProviderRateLimit,
-            _ => EventErrorCategory.ProviderUnavailable
+            500 or 502 or 503 or 504 or 529 => EventErrorCategory.ProviderUnavailable,
+            _ => EventErrorCategory.ProtocolConflict
         };
-        throw new OpenAiTransportException(category);
+        TimeSpan? retryAfter = response.Headers.RetryAfter?.Delta;
+        if (response.Headers.RetryAfter?.Date is { } retryDate)
+        {
+            DateTimeOffset now = DateTimeOffset.UtcNow;
+            retryAfter = retryDate > now ? retryDate - now : TimeSpan.Zero;
+        }
+
+        // A 429 also represents quota or billing exhaustion. Retry only a known temporary
+        // rate-limit code; never retain or report the provider's error body.
+        bool? retryable = null;
+        if ((int)response.StatusCode == 429)
+            retryable = await IsTemporaryRateLimitAsync(response, ct).ConfigureAwait(false);
+        throw new OpenAiTransportException(category, retryable, retryAfter);
+    }
+
+    private static async Task<bool> IsTemporaryRateLimitAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var buffer = new char[4096];
+            var body = new StringBuilder();
+            int read;
+            while ((read = await ReadAsync(reader, buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+            {
+                if (body.Length + read > 16_384) return false;
+                body.Append(buffer, 0, read);
+            }
+            using JsonDocument document = JsonDocument.Parse(body.ToString());
+            if (!document.RootElement.TryGetProperty("error", out JsonElement error) ||
+                error.ValueKind != JsonValueKind.Object ||
+                !error.TryGetProperty("type", out JsonElement type) || type.ValueKind != JsonValueKind.String ||
+                type.GetString() != "rate_limit_error" ||
+                !error.TryGetProperty("code", out JsonElement code) || code.ValueKind != JsonValueKind.String)
+                return false;
+            return code.GetString() is "rate_limit_exceeded" or "slow_down";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsOperational(error)) { return false; }
     }
 
     private static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken ct)
