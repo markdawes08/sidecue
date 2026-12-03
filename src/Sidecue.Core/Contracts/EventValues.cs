@@ -31,7 +31,8 @@ public enum EventErrorCategory
     StorageUnavailable,
     CorruptData,
     Cancelled,
-    UnsupportedCapability
+    UnsupportedCapability,
+    ContextLimitExceeded
 }
 
 /// <summary>An anonymous provider label scoped to a source connection, not a person's identity.</summary>

@@ -1,0 +1,213 @@
+using System.Net.Http.Headers;
+using System.Runtime.CompilerServices;
+using System.Text;
+using System.Text.Json;
+using Sidecue.Core.Contracts;
+
+namespace Sidecue.Infrastructure.Generation;
+
+/// <summary>Transport for the Responses input-token and streaming endpoints.</summary>
+public interface IOpenAiResponsesTransport
+{
+    Task<int> CountInputTokensAsync(OpenAiRequestPayload payload, CancellationToken ct);
+    IAsyncEnumerable<string> StreamAsync(OpenAiRequestPayload payload, CancellationToken ct);
+}
+
+/// <summary>A content-free provider failure.</summary>
+public sealed class OpenAiTransportException : Exception
+{
+    public OpenAiTransportException(EventErrorCategory category)
+        : base("The generation provider request failed.")
+    {
+        Category = category;
+    }
+
+    public EventErrorCategory Category { get; }
+}
+
+/// <summary>HTTPS Responses transport with a privately resolved configured credential.</summary>
+public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, IDisposable
+{
+    private const int MaximumEventChars = 1_048_576;
+    private static readonly Uri ResponsesEndpoint = new("https://api.openai.com/v1/responses");
+    private static readonly Uri CountEndpoint = new("https://api.openai.com/v1/responses/input_tokens");
+    private readonly HttpClient client;
+    private readonly Func<CancellationToken, ValueTask<string?>> credential;
+
+    public OpenAiHttpResponsesTransport(Func<CancellationToken, ValueTask<string?>> credential)
+        : this(credential, new HttpClientHandler { AllowAutoRedirect = false })
+    {
+    }
+
+    internal OpenAiHttpResponsesTransport(Func<CancellationToken, ValueTask<string?>> credential, HttpMessageHandler handler)
+    {
+        this.credential = credential ?? throw new ArgumentNullException(nameof(credential));
+        client = new HttpClient(handler ?? throw new ArgumentNullException(nameof(handler)));
+    }
+
+    public async Task<int> CountInputTokensAsync(OpenAiRequestPayload payload, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        using HttpRequestMessage request = await CreateRequestAsync(CountEndpoint, payload.CountBody, ct).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
+        ThrowIfUnsuccessful(response);
+        await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        string json = await ReadBoundedAsync(reader, ct).ConfigureAwait(false);
+        try
+        {
+            using var document = JsonDocument.Parse(json);
+            if (!document.RootElement.TryGetProperty("input_tokens", out JsonElement value) ||
+                !value.TryGetInt32(out int count) || count < 0)
+                throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict);
+            return count;
+        }
+        catch (JsonException) { throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict); }
+        catch (InvalidOperationException) { throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict); }
+    }
+
+    public async IAsyncEnumerable<string> StreamAsync(OpenAiRequestPayload payload,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(payload);
+        using HttpRequestMessage request = await CreateRequestAsync(ResponsesEndpoint, payload.StreamBody, ct).ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
+        ThrowIfUnsuccessful(response);
+        await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
+        using var reader = new StreamReader(stream, Encoding.UTF8);
+        var data = new StringBuilder();
+        await foreach (string line in ReadLinesAsync(reader, ct).ConfigureAwait(false))
+        {
+            if (line.Length == 0)
+            {
+                if (data.Length == 0) continue;
+                string item = data.ToString();
+                data.Clear();
+                if (item == "[DONE]") yield break;
+                yield return item;
+            }
+            else if (line.StartsWith("data:", StringComparison.Ordinal))
+            {
+                if (data.Length > 0) data.Append('\n');
+                ReadOnlySpan<char> content = line.AsSpan(5);
+                if (!content.IsEmpty && content[0] == ' ') content = content[1..];
+                data.Append(content);
+                if (data.Length > MaximumEventChars)
+                    throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict);
+            }
+        }
+        if (data.Length > 0 && data.ToString() != "[DONE]") yield return data.ToString();
+    }
+
+    private async Task<HttpRequestMessage> CreateRequestAsync(Uri endpoint, ReadOnlyMemory<byte> body, CancellationToken ct)
+    {
+        string? value;
+        try { value = await credential(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsOperational(error))
+        {
+            throw new OpenAiTransportException(EventErrorCategory.ProviderAuthentication);
+        }
+        if (string.IsNullOrWhiteSpace(value)) throw new OpenAiTransportException(EventErrorCategory.ProviderAuthentication);
+        var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
+        try
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", value);
+            request.Content = new ByteArrayContent(body.ToArray());
+            request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            return request;
+        }
+        catch (Exception error) when (IsOperational(error))
+        {
+            request.Dispose();
+            throw new OpenAiTransportException(EventErrorCategory.ProviderAuthentication);
+        }
+    }
+
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    {
+        try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsOperational(error)) { throw new OpenAiTransportException(EventErrorCategory.ProviderUnavailable); }
+    }
+
+    private static async Task<Stream> ReadStreamAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try { return await response.Content.ReadAsStreamAsync(ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsOperational(error)) { throw new OpenAiTransportException(EventErrorCategory.ProviderUnavailable); }
+    }
+
+    private static async Task<int> ReadAsync(StreamReader reader, Memory<char> buffer, CancellationToken ct)
+    {
+        try { return await reader.ReadAsync(buffer, ct).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error) when (IsOperational(error)) { throw new OpenAiTransportException(EventErrorCategory.ProviderUnavailable); }
+    }
+
+    private static bool IsOperational(Exception error) =>
+        error is not (OutOfMemoryException or StackOverflowException or AccessViolationException);
+
+    private static void ThrowIfUnsuccessful(HttpResponseMessage response)
+    {
+        if (response.IsSuccessStatusCode) return;
+        EventErrorCategory category = (int)response.StatusCode switch
+        {
+            401 or 403 => EventErrorCategory.ProviderAuthentication,
+            429 => EventErrorCategory.ProviderRateLimit,
+            _ => EventErrorCategory.ProviderUnavailable
+        };
+        throw new OpenAiTransportException(category);
+    }
+
+    private static async Task<string> ReadBoundedAsync(StreamReader reader, CancellationToken ct)
+    {
+        var result = new StringBuilder();
+        var buffer = new char[4096];
+        int read;
+        while ((read = await ReadAsync(reader, buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        {
+            result.Append(buffer, 0, read);
+            if (result.Length > MaximumEventChars)
+                throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict);
+        }
+        return result.ToString();
+    }
+
+    private static async IAsyncEnumerable<string> ReadLinesAsync(StreamReader reader,
+        [EnumeratorCancellation] CancellationToken ct)
+    {
+        var line = new StringBuilder();
+        var buffer = new char[4096];
+        bool skipLineFeed = false;
+        int read;
+        while ((read = await ReadAsync(reader, buffer.AsMemory(), ct).ConfigureAwait(false)) > 0)
+        {
+            for (int index = 0; index < read; index++)
+            {
+                char current = buffer[index];
+                if (skipLineFeed)
+                {
+                    skipLineFeed = false;
+                    if (current == '\n') continue;
+                }
+                if (current is '\r' or '\n')
+                {
+                    skipLineFeed = current == '\r';
+                    yield return line.ToString();
+                    line.Clear();
+                }
+                else
+                {
+                    line.Append(current);
+                    if (line.Length > MaximumEventChars)
+                        throw new OpenAiTransportException(EventErrorCategory.ProtocolConflict);
+                }
+            }
+        }
+        if (line.Length > 0)
+            yield return line.ToString();
+    }
+
+    public void Dispose() => client.Dispose();
+}
