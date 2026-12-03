@@ -156,9 +156,22 @@ public sealed class TranscriptUploadGate
         };
         foreach (var interval in intervals)
         {
+            // A point at the cutoff is outside the pre-cutoff interval; a positive
+            // interval may still end exactly there.
             if (current.Cutoff is { } cutoff &&
-                (interval.TimelineEpoch != cutoff.TimelineEpoch || interval.End.Offset.Value > cutoff.Offset.Value))
+                (interval.TimelineEpoch != cutoff.TimelineEpoch || interval.End.Offset.Value > cutoff.Offset.Value ||
+                 (interval.DurationMicroseconds == 0 && interval.Start.Offset.Value == cutoff.Offset.Value)))
                 return false;
+            if (interval.DurationMicroseconds == 0)
+            {
+                // Intervals are half-open: a point at a sent interval's end is not covered.
+                long point = interval.Start.Offset.Value;
+                if (!current.Confirmed.Any(item => item.Source == value.Header.Source &&
+                        item.Interval.TimelineEpoch == interval.TimelineEpoch &&
+                        item.Interval.Start.Offset.Value <= point && point < item.Interval.End.Offset.Value))
+                    return false;
+                continue;
+            }
             long supportedUntil = interval.Start.Offset.Value;
             foreach (var sent in current.Confirmed.Where(item => item.Source == value.Header.Source &&
                          item.Interval.TimelineEpoch == interval.TimelineEpoch)

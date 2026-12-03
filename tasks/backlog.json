@@ -3284,7 +3284,7 @@
       "id": "SC-010I",
       "phase": 1,
       "title": "Fence unsupported zero-duration transcript evidence",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3331,7 +3331,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/SC-010I/2026-12-03-preflight.md"
+        "docs/evidence/SC-010I/2026-12-03-preflight.md",
+        "docs/evidence/SC-010I/2026-12-03.md"
       ],
       "follow_ups": [],
       "blockers": [],

@@ -4,9 +4,11 @@ Updated December 3, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-SC-010I is the next dependency-ready leaf on this PC. It addresses a reproduced upload-gate edge case where a zero-duration transcript final can pass without confirmed audio. Run `powershell -NoProfile -File tools/show-task.ps1` for the current task and external blockers. Do not bypass a gate or start an unready task. [Pre-fix evidence](evidence/SC-010I/2026-12-03-preflight.md)
+There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfile -File tools/show-task.ps1` for the current blockers and dependencies. The open verification needs are listed below. Do not bypass a gate or start an unready task.
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+SC-010I closes the zero-duration transcript provenance bypass. A transcript point now needs confirmed audio from the same source and timeline; it must be inside the half-open send interval and before the Pause cutoff. Application tests passed 195 of 195 and replay passed 19 of 19. Real transport and physical verification remain on SC-010A/B/C. [Correction evidence](evidence/SC-010I/2026-12-03.md)
 
 SC-010H lets a failed or uncertain upload admission be abandoned atomically, releases its pending slot, and prevents late confirmation from adding supported audio. Application tests passed 187 of 187 and replay passed 19 of 19. Real transport integration must still emit known or uncertain gaps and use the actual send boundary; that remains on SC-010A. [Settlement evidence](evidence/SC-010H/2026-12-03.md)
 
