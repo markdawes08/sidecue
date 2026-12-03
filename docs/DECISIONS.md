@@ -20,6 +20,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-014](#adr-014-local-screenshot-prototype-development) | Adopted | Develop the screenshot prototype with the local window policy | Full SC-002 evidence is required at SC-005C |
 | [ADR-015](#adr-015-local-assistance-profile-storage) | Adopted | Build profile storage against the reviewed local encrypted store | Store-backed context and SC-014 completion require full SC-008 |
 | [ADR-016](#adr-016-development-on-the-current-windows-pc) | Adopted | Develop transcript routing, presentation, context and generation through existing interfaces with synthetic fixtures | Production integration and milestone sign-off require their original external evidence |
+| [ADR-017](#adr-017-local-answer-projection-development) | Adopted | Develop a bounded answer-event projection against existing contracts | SC-016 retains all original prerequisites and integration acceptance |
 
 ## ADR-013 Local transcript storage development
 
@@ -46,6 +47,12 @@ Adopted December 2, 2026. The selector had exhausted its eligible tasks while a 
 Use those interfaces to build the product path once. Inject synthetic capture, transport or storage at its boundaries in tests. SC-010D/E/F develop bounded routing, lifecycle fences and recovery. SC-011D consumes the published transcript in a WPF test host. Independently, SC-014D assembles transcript-only context from frozen inputs. SC-015A/B use that context to exercise the generation adapter locally. Fixtures stay in test code. This changes sequencing only and requires no runtime mode, schema migration or new provider.
 
 SC-010A/B/C still require G0 and full capture, storage, lifecycle and speech prerequisites. SC-011A/B/C require full SC-010. SC-014B/C require full SC-008, including the independent Windows evidence retained under ADR-013 and ADR-015. SC-015C requires full SC-014 and an explicitly enabled live test. All five phase gates retain their original evidence. If a real adapter or environment disproves a fixture assumption, correct the shared path and rerun the affected fixture and integration case before closing its feature. The [implementation plan](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) maps each local block to its integration work.
+
+## ADR-017 Local answer projection development
+
+Adopted December 3, 2026. The local blocks in ADR-016 are complete and the remaining verification prerequisites still require physical input, an independent Windows environment or a configured provider. SC-007 supplies lifecycle and request-fence contracts; SC-014D supplies frozen synthetic snapshots; SC-015B supplies normalized generation events. Their local evidence supports developing a bounded in-memory answer projection without contacting a provider or an encrypted store. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
+
+SC-016A is a standalone prerequisite that serializes activation, invalidation and synthetic event projection. SC-016 retains its original SC-007, SC-014 and SC-015 prerequisites, scope, acceptance and validation, and also depends on SC-016A. It owns connecting the projection to the actual lifecycle, cancellation, priority, durable outcomes and the serialized UI publication boundary. No phase gate or external verification requirement changes. If integration reveals a mismatch between the projection and actual lifecycle/provider semantics, correct the shared component and repeat the affected tests before closing SC-016. No user data migration or runtime feature flag is required.
 
 ## Selections to resolve during implementation
 

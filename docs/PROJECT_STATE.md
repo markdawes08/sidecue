@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-016A adds a bounded in-memory answer-event projection with serialized control and event application. The focused synthetic suite passed 22 of 22. SC-016 retains all original prerequisites and owns lifecycle authority, cancellation, priority, persistence and the actual UI publication boundary; the local lock does not establish those guarantees. [Projection evidence](evidence/SC-016A/2026-12-03.md) · [Sequencing decision](DECISIONS.md#adr-017-local-answer-projection-development)
+
 SC-015B adds explicit provider/configuration matching, bounded retry and cancellation, typed timeouts, conservative rate-limit handling and a validated strict-schema subset. The focused generation suite passed 73 of 73 synthetic tests. No live provider was contacted. SC-015C requires full SC-014 and a separately enabled provider test; SC-018A tracks wiring user settings and protected credentials before desktop generation. [Generation evidence](evidence/SC-015B/2026-12-03.md)
 
 SC-015A adds an OpenAI streaming adapter with a synthetic transport and an HTTP transport. It counts the formatted input through OpenAI before sending the generation request, preserves request identity and reports bounded, content-free failures. An oversized input fails before generation; automatic reassembly and approved screenshot wiring remain open. [Adapter evidence](evidence/SC-015A/2026-12-03.md)
