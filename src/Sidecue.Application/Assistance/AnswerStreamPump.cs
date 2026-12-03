@@ -1,4 +1,5 @@
-﻿using Sidecue.Application.Abstractions;
+using System.Collections.Immutable;
+using Sidecue.Application.Abstractions;
 using Sidecue.Core.Contracts;
 
 namespace Sidecue.Application.Assistance;
@@ -111,6 +112,19 @@ public sealed class AnswerStreamPump
                     if (interruption is not null) break;
                     if (!moved) { failure = EventErrorCategory.ProtocolConflict; break; }
                     AnswerEvent? current = enumerator.Current;
+                    CitationValidation validation = ValidateCitations(snapshot, current, state);
+                    if (validation == CitationValidation.Interrupted)
+                    {
+                        interruption = state.BeforeProvider() ?? new AnswerStreamPumpResult(AnswerStreamPumpOutcome.Stale);
+                        current = null;
+                        break;
+                    }
+                    if (validation == CitationValidation.Invalid)
+                    {
+                        interruption = state.FinishFailure(EventErrorCategory.ProtocolConflict);
+                        current = null;
+                        break;
+                    }
                     interruption = state.Accept(current, out bool isTerminal);
                     if (interruption is not null) { current = null; break; }
                     if (isTerminal) { terminal = current; break; }
@@ -140,6 +154,52 @@ public sealed class AnswerStreamPump
         else if (terminal is not null) result = state.FinishTerminal(terminal);
         else result = state.FinishFailure(EventErrorCategory.ProtocolConflict);
         return new WorkerResult(result, deferred);
+    }
+
+    // The provider's claimed IDs are untrusted. Only the bounded set of IDs in the
+    // event is retained; the transcript is scanned without holding the run-state lock.
+    // Membership establishes only that the ID is present in this frozen request snapshot.
+    private CitationValidation ValidateCitations(ContextSnapshot snapshot, AnswerEvent? item, RunState state)
+    {
+        // Let the existing event validator handle foreign/null events without scanning.
+        if (item is null || item.Header.Fence != snapshot.Fence) return CitationValidation.Valid;
+
+        ImmutableArray<CitationId> citations;
+        if (item is AnswerEvidenceUpdated evidence)
+        {
+            citations = evidence.CitationIds;
+            if (!projection.CanRetainCitations(citations)) return CitationValidation.Invalid;
+        }
+        else if (item is AnswerCompleted completed)
+        {
+            if (!projection.CanRetainTerminal(completed)) return CitationValidation.Invalid;
+            citations = completed.VerifiedCitationIds;
+        }
+        else return CitationValidation.Valid;
+
+        if (citations.IsEmpty) return CitationValidation.Valid;
+        var pending = new HashSet<string>(StringComparer.Ordinal);
+        int maximumLength = 0;
+        foreach (CitationId citation in citations)
+        {
+            string value = citation.Value;
+            pending.Add(value);
+            maximumLength = Math.Max(maximumLength, value.Length);
+        }
+
+        int index = 0;
+        foreach (TranscriptContextEntry entry in snapshot.Transcript)
+        {
+            // Cancellation is observed per entry. The lightweight projection check is
+            // periodic so a superseded request does not scan the rest of a long snapshot.
+            if (state.CitationValidationInterrupted(checkFence: (index++ & 255) == 0))
+                return CitationValidation.Interrupted;
+            string value = entry.CitationId.Value;
+            if (value.Length <= maximumLength && pending.Remove(value) && pending.Count == 0)
+                break;
+        }
+        if (state.CitationValidationInterrupted(checkFence: true)) return CitationValidation.Interrupted;
+        return pending.Count == 0 ? CitationValidation.Valid : CitationValidation.Invalid;
     }
 
     private static void CancelProvider(CancellationTokenSource source)
@@ -174,6 +234,7 @@ public sealed class AnswerStreamPump
     }
 
     private static bool IsOperational(Exception error) => error is not (OutOfMemoryException or StackOverflowException or AccessViolationException);
+    private enum CitationValidation { Valid, Invalid, Interrupted }
     private sealed record WorkerResult(AnswerStreamPumpResult Result, Task? DeferredCleanup);
     private sealed record CancellationSignal(RunState State, TaskCompletionSource Completion);
 
@@ -187,6 +248,11 @@ public sealed class AnswerStreamPump
         private AnswerStreamPumpResult? terminalResult;
 
         public void SignalCancellation() => Interlocked.CompareExchange(ref decision, 2, 0);
+
+        // Does not take RunState.sync, so cancellation never waits on citation scanning.
+        public bool CitationValidationInterrupted(bool checkFence) =>
+            callerToken.IsCancellationRequested || Volatile.Read(ref decision) == 2 ||
+            (checkFence && !projection.IsActiveFence(fence));
 
         public bool IsStopped { get { lock (sync) return stopped; } }
         public AnswerStreamPumpResult StoppedResult() { lock (sync) return stoppedResult ?? new(AnswerStreamPumpOutcome.Cancelled); }

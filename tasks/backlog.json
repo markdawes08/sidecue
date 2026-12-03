@@ -4609,6 +4609,48 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-016C",
+      "phase": 2,
+      "title": "Validate transcript citation identities in streamed answers",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-014D",
+        "SC-016B"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-016C.md",
+      "scope": [
+        "Validate structured evidence and completion citation IDs against the exact finalized transcript in the frozen request before projection.",
+        "Reject unknown IDs explicitly while preserving stream fencing, cancellation, disposal and configured citation bounds."
+      ],
+      "acceptance": [
+        "IDs in the current supplied transcript are accepted; invented, omitted and prior-context-only IDs are rejected without a successful answer or content-bearing diagnostics. Empty and repeated IDs remain valid.",
+        "Validation cannot apply a stale request to a replacement projection; additional memory is bounded and the caller dispatcher remains unblocked.",
+        "Membership establishes identity only, not factual support, provenance verification, inline citation parsing or document evidence support."
+      ],
+      "validation": [
+        "Test valid, unknown, omitted, empty and repeated structured IDs for evidence updates and completions with synthetic frozen snapshots.",
+        "Cover stale replacement, cancellation, citation limits and terminal disposal; rerun affected pump and projection checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Assistance/",
+        "tests/Sidecue.Application.Tests/Assistance/"
+      ],
+      "out_of_scope": [
+        "No retrieval/index changes, document citations, semantic claim evaluation, evidence UI, live provider or runtime lifecycle wiring. SC-016 and SC-022B retain original requirements."
+      ],
+      "prerequisites": [
+        "Use completed transcript-only frozen snapshots and the bounded stream pump with synthetic provider events."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-016C/2026-12-03.md"
+      ],
+      "blockers": [],
+      "owner": "codex-root"
+    },
+    {
       "id": "SC-016",
       "phase": 2,
       "title": "Coordinate cancellation and request priority",
@@ -4618,7 +4660,8 @@
         "SC-014",
         "SC-015",
         "SC-016A",
-        "SC-016B"
+        "SC-016B",
+        "SC-016C"
       ],
       "requires_gates": [],
       "scope": [
@@ -5831,7 +5874,8 @@
       "depends_on": [
         "SC-014",
         "SC-021",
-        "SC-022A"
+        "SC-022A",
+        "SC-016C"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-022.md",
@@ -5856,7 +5900,8 @@
         "No new semantic-search algorithm, automatic fact invention or unrelated note editor."
       ],
       "prerequisites": [
-        "Scoped hybrid retrieval and answer/evidence contracts are implemented; use fixed synthetic generated-answer fixtures."
+        "Scoped hybrid retrieval and answer/evidence contracts are implemented; use fixed synthetic generated-answer fixtures.",
+        "Extend SC-016C transcript-only identity validation for document and other supplied evidence; identity does not establish claim support."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -5873,6 +5918,9 @@
         ]
       },
       "evidence": [],
+      "follow_ups": [
+        "Extend SC-016C membership validation when frozen snapshots include document or other supplied evidence. Parse and validate inline citations separately, and verify claim support and source scope without treating a valid ID as proof."
+      ],
       "blockers": [],
       "owner": null
     },

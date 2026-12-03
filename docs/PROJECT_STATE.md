@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-016C validates structured citation IDs against the exact frozen transcript snapshot before projection. The combined citation, pump and projection suite passed 68 of 68. This checks identity membership only; inline references, document evidence, source provenance and factual support remain on SC-022B. [Citation evidence](evidence/SC-016C/2026-12-03.md) · [Sequencing decision](DECISIONS.md#adr-020-local-transcript-citation-identity)
+
 SC-010G replaces per-segment full-history scans with an indexed finalized-segment lookup and preserves recovery version observation. Application tests passed 131 of 131, replay tests 19 of 19, local encrypted lookup tests 3 of 3 and the focused Desktop test 1 of 1. The lookup also compares the session counter with the latest event using an index. It does not audit all intermediate history; full reads remain at capture open and recovery, with production verification on SC-010B. [Lookup evidence](evidence/SC-010G/2026-12-03.md)
 
 SC-016B connects one synthetic provider stream to the answer projection with bounded cancellation and cleanup. The combined pump and projection suite passed 46 of 46. SC-016 retains its original prerequisites and owns pump lifetime, lifecycle admission, priority, persistence and synchronized UI publication. A malformed event racing cancellation may resolve as failure or cancellation. [Stream evidence](evidence/SC-016B/2026-12-03.md) · [Sequencing decision](DECISIONS.md#adr-018-local-generation-stream-pump)

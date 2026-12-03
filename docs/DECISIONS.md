@@ -23,6 +23,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-017](#adr-017-local-answer-projection-development) | Adopted | Develop a bounded answer-event projection against existing contracts | SC-016 retains all original prerequisites and integration acceptance |
 | [ADR-018](#adr-018-local-generation-stream-pump) | Adopted | Connect one synthetic generation stream to the local projection | SC-016 retains lifecycle, priority, durable outcome and publication obligations |
 | [ADR-019](#adr-019-local-finalized-segment-lookup) | Adopted | Replace full-history scans with a scoped encrypted-store lookup | SC-010 integration and real-device gates remain unchanged |
+| [ADR-020](#adr-020-local-transcript-citation-identity) | Adopted | Reject structured citation IDs outside the frozen transcript request | Full retrieval, claim support and evidence UI remain on SC-022B |
 
 ## ADR-013 Local transcript storage development
 
@@ -67,6 +68,12 @@ SC-016B is a standalone prerequisite of SC-016. It connects the existing contrac
 Adopted December 3, 2026. SC-010D retires finalized projections and rereads the complete session history when a later partial needs a replay fence. This grows with meeting history. SC-008B already provides the reviewed local encrypted writer, whose schema has a unique source/epoch/segment index, and SC-010F supplies the recovery wrapper. Their synthetic local evidence supports replacing that scan before production composition. [Pipeline evidence](evidence/SC-010D/2026-12-02.md) · [Writer evidence](evidence/SC-008B/2026-11-27.md) · [Recovery evidence](evidence/SC-010F/2026-12-02.md)
 
 SC-010G uses the reviewed local SQLCipher binary and synthetic records to implement and test a targeted lookup on the shared production path. The lookup also returns the consistent session version needed by recovery. SC-010A adds SC-010G as a prerequisite but retains all original capture, storage, speech and G0 requirements; SC-010B/C and all phase gates retain their original acceptance and evidence. No schema migration or user data migration is planned. If the clean-machine or integration verification changes storage behavior or the selected binary, repeat the affected lookup and pipeline checks before closing SC-010.
+
+## ADR-020 Local transcript citation identity
+
+Adopted December 3, 2026. SC-014D supplies immutable transcript-only request snapshots with request-local citation IDs. SC-016B consumes provider answer events but treats their citation references as unverified reports. The completed local paths support checking those structured IDs against the exact supplied transcript without a live provider, retrieval index or UI. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Stream evidence](evidence/SC-016B/2026-12-03.md)
+
+SC-016C adds that identity check to the shared stream path and is an additional prerequisite of SC-016 and SC-022B. Those tasks retain their original dependencies, scope, acceptance and verification; SC-022B must extend the check when snapshots gain document or other evidence types. Membership does not establish whether evidence supports a claim, and this step does not parse inline citation text. No phase gate, external evidence requirement, schema or user-data migration changes. If real integration changes request or evidence semantics, update the shared check and repeat affected tests.
 
 ## Selections to resolve during implementation
 

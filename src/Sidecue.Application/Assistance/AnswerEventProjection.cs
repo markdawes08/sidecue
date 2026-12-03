@@ -97,6 +97,14 @@ public sealed class AnswerEventProjection
 
     public AnswerProjectionSnapshot Snapshot { get { lock (sync) return Capture(); } }
 
+    // Used by the stream pump while validating potentially long frozen input. This does
+    // not replace the projection's atomic fence check when an event is actually applied.
+    internal bool IsActiveFence(AnswerFence candidate)
+    {
+        lock (sync)
+            return fence == candidate && (state is AnswerProjectionState.AwaitingStart or AnswerProjectionState.Streaming);
+    }
+
     /// <summary>Consumes a newer control version even when the requested activation is rejected.</summary>
     public AnswerProjectionResult Activate(long version, AnswerFence nextFence)
     {
@@ -148,7 +156,7 @@ public sealed class AnswerEventProjection
                         text.Append(delta.Text);
                         break;
                     case AnswerEvidenceUpdated evidence:
-                        if (!CitationsFit(evidence.CitationIds)) return FailProtocol();
+                        if (!CanRetainCitations(evidence.CitationIds)) return FailProtocol();
                         citationIds = evidence.CitationIds;
                         break;
                     case AnswerCompleted completed:
@@ -181,11 +189,11 @@ public sealed class AnswerEventProjection
     }
 
     internal bool CanRetainTerminal(AnswerCompleted completed) =>
-        completed.Text.Length <= maxTextCharacters && CitationsFit(completed.VerifiedCitationIds) &&
+        completed.Text.Length <= maxTextCharacters && CanRetainCitations(completed.VerifiedCitationIds) &&
         completed.ProviderId.Length <= MaximumProviderMetadataCharacters &&
         completed.ModelId.Length <= MaximumProviderMetadataCharacters;
 
-    private bool CitationsFit(ImmutableArray<CitationId> citations)
+    internal bool CanRetainCitations(ImmutableArray<CitationId> citations)
     {
         if (citations.Length > maxCitations) return false;
         int total = 0;
