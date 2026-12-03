@@ -328,22 +328,14 @@ public sealed class TranscriptPipeline
             var key = (source, segment);
             if (!projections.TryGetValue(key, out var result))
             {
-                // The store remains authoritative after a projection is retired, including
-                // across pipeline restarts. The serialized writer is the session's write owner.
-                // This full snapshot scan costs more as history grows; production composition
-                // needs a targeted store lookup before it handles long meetings.
-                var snapshot = await store.ReadSessionAsync(source.SessionId, ct).ConfigureAwait(false);
-                if (snapshot.SessionId != source.SessionId)
+                // The scoped store lookup remains authoritative after a projection is retired,
+                // including across pipeline restarts. The serialized writer owns session writes.
+                var lookup = await store.LookupFinalizedSegmentAsync(source, segment, ct).ConfigureAwait(false);
+                if (lookup is null || lookup.Source != source || lookup.SegmentId != segment)
                 {
-                    throw new InvalidOperationException("The transcript store returned a snapshot for a different session.");
+                    throw new InvalidOperationException("The transcript store returned a lookup for a different segment.");
                 }
-                if (snapshot.Entries.Any(entry => entry.Write.Event.Header.Source == source &&
-                    entry.Write.Event switch
-                    {
-                        FinalSegment final => final.SegmentId == segment,
-                        FinalAmendment amendment => amendment.SegmentId == segment,
-                        _ => false
-                    }))
+                if (lookup.IsFinalized)
                 {
                     return null;
                 }

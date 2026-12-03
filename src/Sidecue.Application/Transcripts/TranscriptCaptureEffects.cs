@@ -374,6 +374,32 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
                 throw;
             }
         }
+
+        public async Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+        {
+            try
+            {
+                if (source is null || source.SessionId != owner.ownedSession)
+                {
+                    owner.SignalRecovery(EventErrorCategory.ProtocolConflict);
+                    throw new InvalidOperationException("The transcript lookup belongs to another session.");
+                }
+                var result = await innerStore.LookupFinalizedSegmentAsync(source, segmentId, ct).ConfigureAwait(false);
+                if (result is null || result.Source != source || result.SegmentId != segmentId)
+                {
+                    owner.SignalRecovery(EventErrorCategory.ProtocolConflict);
+                    throw new InvalidOperationException("The transcript store returned a lookup for a different segment.");
+                }
+                owner.recovery.ObserveVersion(result.CommitVersion);
+                return result;
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch
+            {
+                owner.SignalRecovery();
+                throw;
+            }
+        }
     }
 
     private static async Task DisposeCapturesAsync(IReadOnlyList<TranscriptPipelineSource> sources)

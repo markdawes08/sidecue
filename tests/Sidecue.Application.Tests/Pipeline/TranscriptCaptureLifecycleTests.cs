@@ -321,6 +321,8 @@ public sealed partial class TranscriptCaptureLifecycleTests
         private int started;
         public bool BlockFirstWrite { get; init; }
         public bool IgnoreWriteCancellation { get; init; }
+        public bool FailLookups { get; init; }
+        public bool ReturnWrongLookupIdentity { get; init; }
         public TaskCompletionSource WriteEntered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowWrite { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public CommittedTranscriptEntry[] Entries { get { lock (sync) return entries.ToArray(); } }
@@ -358,6 +360,21 @@ public sealed partial class TranscriptCaptureLifecycleTests
                 return Task.FromResult(new SessionSnapshot(ContractVersion.Current, session,
                     new TranscriptCommitVersion(entries.Count), entries));
             }
+        }
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (FailLookups) throw new IOException("Synthetic lookup failure.");
+            if (ReturnWrongLookupIdentity)
+            {
+                var wrong = new SourceIdentity(source.SessionId,
+                    new SourceId(new Guid("99999999-9999-9999-9999-999999999999")), source.StreamEpoch);
+                return Task.FromResult(new FinalizedSegmentLookup(ContractVersion.Current, wrong, segmentId, false,
+                    new TranscriptCommitVersion(42)));
+            }
+            lock (sync)
+                return Task.FromResult(SyntheticFinalizedLookup.FromWrites(source, segmentId, entries.Select(entry => entry.Write)));
         }
     }
 

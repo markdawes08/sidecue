@@ -44,4 +44,18 @@ internal sealed class FakeSessionStore : ISessionStore
         return Task.FromResult(new SessionSnapshot(ContractVersion.Current, id,
             new TranscriptCommitVersion(entries?.Count ?? 0), entries ?? []));
     }
+
+    public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _sessions.TryGetValue(source.SessionId, out var entries);
+        bool finalized = entries?.Any(entry => entry.Write.Event.Header.Source == source && entry.Write.Event switch
+        {
+            FinalSegment final => final.SegmentId == segmentId,
+            FinalAmendment amendment => amendment.SegmentId == segmentId,
+            _ => false
+        }) ?? false;
+        return Task.FromResult(new FinalizedSegmentLookup(ContractVersion.Current, source, segmentId, finalized,
+            new TranscriptCommitVersion(entries?.Count ?? 0)));
+    }
 }

@@ -22,6 +22,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-016](#adr-016-development-on-the-current-windows-pc) | Adopted | Develop transcript routing, presentation, context and generation through existing interfaces with synthetic fixtures | Production integration and milestone sign-off require their original external evidence |
 | [ADR-017](#adr-017-local-answer-projection-development) | Adopted | Develop a bounded answer-event projection against existing contracts | SC-016 retains all original prerequisites and integration acceptance |
 | [ADR-018](#adr-018-local-generation-stream-pump) | Adopted | Connect one synthetic generation stream to the local projection | SC-016 retains lifecycle, priority, durable outcome and publication obligations |
+| [ADR-019](#adr-019-local-finalized-segment-lookup) | Adopted | Replace full-history scans with a scoped encrypted-store lookup | SC-010 integration and real-device gates remain unchanged |
 
 ## ADR-013 Local transcript storage development
 
@@ -60,6 +61,12 @@ SC-016A is a standalone prerequisite that serializes activation, invalidation an
 Adopted December 3, 2026. SC-014D supplies immutable synthetic snapshots, SC-015B supplies the provider interface and normalized stream adapter, and SC-016A supplies a bounded event projection. Their local evidence supports implementing one shared stream-pump path using synthetic provider fixtures. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md) · [Projection evidence](evidence/SC-016A/2026-12-03.md)
 
 SC-016B is a standalone prerequisite of SC-016. It connects the existing contracts for one request and bounds cancellation and cleanup; it does not authorize provider access or claim lifecycle/UI synchronization. SC-016 retains its original SC-007, SC-014 and SC-015 prerequisites and all original acceptance and verification, plus SC-016A/B as prerequisites. It owns manual priority, authoritative lifecycle fencing, durable status and serialized UI publication. No phase gate or external evidence requirement changes. If real integration exposes an incompatible provider or lifecycle assumption, correct the shared pump and repeat the affected tests. No user data migration or runtime mode is required.
+
+## ADR-019 Local finalized-segment lookup
+
+Adopted December 3, 2026. SC-010D retires finalized projections and rereads the complete session history when a later partial needs a replay fence. This grows with meeting history. SC-008B already provides the reviewed local encrypted writer, whose schema has a unique source/epoch/segment index, and SC-010F supplies the recovery wrapper. Their synthetic local evidence supports replacing that scan before production composition. [Pipeline evidence](evidence/SC-010D/2026-12-02.md) · [Writer evidence](evidence/SC-008B/2026-11-27.md) · [Recovery evidence](evidence/SC-010F/2026-12-02.md)
+
+SC-010G uses the reviewed local SQLCipher binary and synthetic records to implement and test a targeted lookup on the shared production path. The lookup also returns the consistent session version needed by recovery. SC-010A adds SC-010G as a prerequisite but retains all original capture, storage, speech and G0 requirements; SC-010B/C and all phase gates retain their original acceptance and evidence. No schema migration or user data migration is planned. If the clean-machine or integration verification changes storage behavior or the selected binary, repeat the affected lookup and pipeline checks before closing SC-010.
 
 ## Selections to resolve during implementation
 

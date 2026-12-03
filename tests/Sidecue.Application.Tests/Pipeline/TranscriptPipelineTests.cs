@@ -243,6 +243,70 @@ public sealed class TranscriptPipelineTests
         await run.WaitAsync(cancellation.Token);
         Assert.False(updates.Reader.TryRead(out _));
         Assert.Equal(2, store.Committed.Count);
+        Assert.Equal(0, store.SnapshotReads);
+        Assert.Contains(store.Lookups, item => item.Source == microphone && item.Segment == Segment);
+        Assert.Contains(store.Lookups, item => item.Source == microphone && item.Segment == secondSegment);
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public async Task LookupFailureOrMismatchedIdentityStopsThePipeline(bool failed, bool wrongSource)
+    {
+        var microphone = Source(1);
+        var playback = Source(2);
+        var transcriber = new ScriptedTranscriber(microphone, playback);
+        var store = new ControlledStore
+        {
+            FailLookups = failed,
+            ReturnWrongLookupIdentity = wrongSource,
+            ReturnWrongSegment = !failed && !wrongSource
+        };
+        var updates = Channel.CreateUnbounded<TranscriptPipelineUpdate>();
+        var pipeline = new TranscriptPipeline(store, transcriber, capacity: 2, projectionCapacity: 2);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task run = pipeline.RunAsync(
+            [new(new SyntheticCapture(microphone), Request(microphone)), new(new SyntheticCapture(playback), Request(playback))],
+            (update, _) => { Assert.True(updates.Writer.TryWrite(update)); return ValueTask.CompletedTask; }, timeout.Token);
+        await transcriber.SendAsync(microphone, Partial(microphone, 1, "Synthetic pending"));
+
+        if (failed) await Assert.ThrowsAsync<IOException>(() => run.WaitAsync(timeout.Token));
+        else await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(timeout.Token));
+        Assert.Equal(0, store.SnapshotReads);
+        Assert.Single(store.Lookups);
+        Assert.False(updates.Reader.TryRead(out _));
+    }
+
+    [Fact]
+    public async Task NewPipelineFencesOnlyTheMatchingSourceAndSegment()
+    {
+        var microphone = Source(1);
+        var playback = Source(2);
+        var transcriber = new ScriptedTranscriber(microphone, playback);
+        var store = new ControlledStore();
+        store.AllowWrites.TrySetResult();
+        _ = await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(microphone, 1)),
+            TestContext.Current.CancellationToken);
+        var updates = Channel.CreateUnbounded<TranscriptPipelineUpdate>();
+        var pipeline = new TranscriptPipeline(store, transcriber, capacity: 4, projectionCapacity: 4);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task run = pipeline.RunAsync(
+            [new(new SyntheticCapture(microphone), Request(microphone)), new(new SyntheticCapture(playback), Request(playback))],
+            (update, _) => { Assert.True(updates.Writer.TryWrite(update)); return ValueTask.CompletedTask; }, timeout.Token);
+
+        await transcriber.SendAsync(microphone, Partial(microphone, 2, "Synthetic stale"));
+        var micBarrier = new StreamStatus(Header(microphone, 3), TranscriptionStreamState.Live);
+        await transcriber.SendAsync(microphone, micBarrier);
+        await transcriber.SendAsync(playback, Partial(playback, 4, "Synthetic other source"));
+        var first = await ReadAsync(updates.Reader, timeout.Token);
+        var second = await ReadAsync(updates.Reader, timeout.Token);
+        Assert.Contains(new[] { first, second }, item => item.Kind == TranscriptPipelineUpdateKind.Status && ReferenceEquals(item.Event, micBarrier));
+        Assert.Contains(new[] { first, second }, item => item.Kind == TranscriptPipelineUpdateKind.Partial && item.Event.Header.Source == playback);
+        transcriber.Complete();
+        await run.WaitAsync(timeout.Token);
+        Assert.False(updates.Reader.TryRead(out _));
+        Assert.Equal(0, store.SnapshotReads);
     }
 
     [Fact]
@@ -320,6 +384,11 @@ public sealed class TranscriptPipelineTests
         public TaskCompletionSource FirstWriteStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource AllowWrites { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public List<TranscriptWrite> Committed { get; } = [];
+        public List<(SourceIdentity Source, SegmentId Segment)> Lookups { get; } = [];
+        public int SnapshotReads { get; private set; }
+        public bool FailLookups { get; init; }
+        public bool ReturnWrongLookupIdentity { get; init; }
+        public bool ReturnWrongSegment { get; init; }
 
         public async Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct)
         {
@@ -342,10 +411,21 @@ public sealed class TranscriptPipelineTests
         public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();
+            SnapshotReads++;
             var entries = Committed.Select((write, index) =>
                 new CommittedTranscriptEntry(new TranscriptCommitVersion(index + 1), write)).ToArray();
             return Task.FromResult(new SessionSnapshot(ContractVersion.Current, id,
                 new TranscriptCommitVersion(entries.Length), entries));
+        }
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Lookups.Add((source, segmentId));
+            if (FailLookups) throw new IOException("Synthetic lookup failure.");
+            var actualSource = ReturnWrongLookupIdentity ? Source(99) : source;
+            var actualSegment = ReturnWrongSegment ? new SegmentId(new Guid("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")) : segmentId;
+            return Task.FromResult(SyntheticFinalizedLookup.FromWrites(actualSource, actualSegment, Committed));
         }
     }
 

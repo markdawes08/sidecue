@@ -39,6 +39,8 @@ public sealed class ServiceSignatureTests
         }
         var receipt = await store.CommitTranscriptAsync(write, token);
         var stored = await store.ReadSessionAsync(ContractSamples.Session, token);
+        var final = Assert.IsType<FinalSegment>(write.Event);
+        var lookup = await store.LookupFinalizedSegmentAsync(final.Header.Source, final.SegmentId, token);
         var context = await assembler.BuildAsync(request, token);
         await foreach (var _ in provider.GenerateAsync(context, token)) { }
 
@@ -46,8 +48,11 @@ public sealed class ServiceSignatureTests
         Assert.Equal(clock.Anchor.UtcAtOrigin, clock.GetUtcNow());
         Assert.Equal(write.Event.Header.EventId, receipt.EventId);
         Assert.Equal(write, Assert.Single(stored.Entries).Write);
+        Assert.True(lookup.IsFinalized);
+        Assert.Equal(final.Header.Source, lookup.Source);
+        Assert.Equal(final.SegmentId, lookup.SegmentId);
         Assert.Same(snapshot, context);
-        Assert.Equal(9, probe.Tokens.Count);
+        Assert.Equal(10, probe.Tokens.Count);
         Assert.All(probe.Tokens, actual => Assert.Equal(token, actual));
     }
 
@@ -116,6 +121,13 @@ public sealed class ServiceSignatureTests
             Tokens.Add(ct);
             return Task.FromResult(new SessionSnapshot(ContractVersion.Current, id, new TranscriptCommitVersion(1),
                 [new CommittedTranscriptEntry(new TranscriptCommitVersion(1), write)]));
+        }
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+        {
+            Tokens.Add(ct);
+            return Task.FromResult(new FinalizedSegmentLookup(ContractVersion.Current, source, segmentId, true,
+                new TranscriptCommitVersion(1)));
         }
 
         public Task<ContextSnapshot> BuildAsync(AssistRequest request, CancellationToken ct)

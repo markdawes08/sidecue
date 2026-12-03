@@ -51,6 +51,16 @@ public sealed class SqliteSessionStore : ISessionStore, IAssistanceProfileStore,
         return Enqueue(connection => TranscriptJournal.Read(connection, id, ct), ct);
     }
 
+    public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(source);
+        if (segmentId.Value == Guid.Empty)
+        {
+            throw new ArgumentException("A segment identity is required.", nameof(segmentId));
+        }
+        return Enqueue(connection => TranscriptJournal.LookupFinalizedSegment(connection, source, segmentId, ct), ct);
+    }
+
     public Task<AssistanceProfileVersion> SaveVersionAsync(AssistanceProfileId profileId, ProfileVersionId versionId,
         AssistanceProfileSettings settings, CancellationToken ct)
     {

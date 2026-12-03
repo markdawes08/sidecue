@@ -228,6 +228,21 @@ public sealed class TranscriptDashboardTests
             return Task.FromResult(new SessionSnapshot(ContractVersion.Current, session,
                 new TranscriptCommitVersion(Entries.Count), Entries));
         }
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+        {
+            Assert.False(dispatcher.CheckAccess(), "The dispatcher must not perform storage work.");
+            ct.ThrowIfCancellationRequested();
+            var session = Entries.Where(entry => entry.Write.Event.Header.Source.SessionId == source.SessionId).ToArray();
+            bool finalized = session.Any(entry => entry.Write.Event.Header.Source == source && entry.Write.Event switch
+            {
+                FinalSegment final => final.SegmentId == segmentId,
+                FinalAmendment amendment => amendment.SegmentId == segmentId,
+                _ => false
+            });
+            return Task.FromResult(new FinalizedSegmentLookup(ContractVersion.Current, source, segmentId, finalized,
+                new TranscriptCommitVersion(session.Length)));
+        }
     }
 
     private sealed class SyntheticTranscriber(Dispatcher dispatcher, params SourceIdentity[] sources) : IStreamingTranscriber

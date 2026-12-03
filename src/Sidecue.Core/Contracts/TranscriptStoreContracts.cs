@@ -30,6 +30,35 @@ public enum TranscriptCommitDisposition
     NoOp
 }
 
+/// <summary>A finalized-segment check and the session commit version read with it.</summary>
+/// <remarks>
+/// The commit version is the session's current version in the same consistent read,
+/// not the version assigned to the requested segment. Zero represents an empty session.
+/// </remarks>
+public sealed record FinalizedSegmentLookup
+{
+    public FinalizedSegmentLookup(ContractVersion version, SourceIdentity source, SegmentId segmentId,
+        bool isFinalized, TranscriptCommitVersion commitVersion)
+    {
+        ContractGuard.Version(version);
+        ArgumentNullException.ThrowIfNull(source);
+        ContractGuard.Guid(segmentId.Value, nameof(segmentId));
+        if (isFinalized && commitVersion.Value == 0)
+            throw new ArgumentException("A finalized segment requires a committed session version.", nameof(commitVersion));
+        Version = version;
+        Source = source;
+        SegmentId = segmentId;
+        IsFinalized = isFinalized;
+        CommitVersion = commitVersion;
+    }
+
+    public ContractVersion Version { get; }
+    public SourceIdentity Source { get; }
+    public SegmentId SegmentId { get; }
+    public bool IsFinalized { get; }
+    public TranscriptCommitVersion CommitVersion { get; }
+}
+
 /// <summary>Receipt for a committed transaction, never just a queued write.</summary>
 /// <remarks>
 /// NoOp identifies an already committed identical change and retains that change's

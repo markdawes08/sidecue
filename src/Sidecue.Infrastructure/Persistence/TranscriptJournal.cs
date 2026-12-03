@@ -25,6 +25,20 @@ internal static class TranscriptJournal
             = (e.session_id, e.source_id, e.stream_epoch, e.event_id, e.kind)
         """;
 
+    internal const string LookupFinalizedSegmentSql = """
+        SELECT EXISTS(
+            SELECT 1 FROM transcript_segments
+            WHERE session_id = $session AND source_id = $source AND stream_epoch = $epoch
+                AND coalesce(source_segment_id, id) = $segment
+        );
+        """;
+
+    internal const string LookupLatestCommitVersionSql = """
+        SELECT commit_version FROM transcript_events
+        WHERE session_id = $session
+        ORDER BY commit_version DESC LIMIT 1;
+        """;
+
     internal static CommitReceipt Commit(SqliteConnection connection, TranscriptWrite write, CancellationToken ct)
     {
         TranscriptPayload payload;
@@ -76,6 +90,48 @@ internal static class TranscriptJournal
             ct.ThrowIfCancellationRequested();
             transaction.Commit();
             return new SessionSnapshot(ContractVersion.Current, session, new TranscriptCommitVersion(committed), entries);
+        }
+        catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
+        {
+            throw CorruptHistory();
+        }
+    }
+
+    internal static FinalizedSegmentLookup LookupFinalizedSegment(
+        SqliteConnection connection, SourceIdentity source, SegmentId segmentId, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+            using SqliteCommand version = Command(transaction, "SELECT transcript_version FROM sessions WHERE id = $session;");
+            version.Parameters.AddWithValue("$session", Bytes(source.SessionId.Value));
+            long committed = (long?)version.ExecuteScalar() ?? 0;
+            ct.ThrowIfCancellationRequested();
+            using SqliteCommand latest = Command(transaction, LookupLatestCommitVersionSql);
+            latest.Parameters.AddWithValue("$session", Bytes(source.SessionId.Value));
+            long latestEvent = latest.ExecuteScalar() switch
+            {
+                null => 0,
+                long value when value > 0 => value,
+                _ => throw CorruptHistory()
+            };
+            if (committed != latestEvent) throw CorruptHistory();
+            ct.ThrowIfCancellationRequested();
+            using SqliteCommand lookup = Command(transaction, LookupFinalizedSegmentSql);
+            BindSource(lookup, source);
+            lookup.Parameters.AddWithValue("$segment", Bytes(segmentId.Value));
+            bool isFinalized = lookup.ExecuteScalar() switch
+            {
+                0L => false,
+                1L => true,
+                _ => throw CorruptHistory()
+            };
+            ct.ThrowIfCancellationRequested();
+            var result = new FinalizedSegmentLookup(ContractVersion.Current, source, segmentId,
+                isFinalized, new TranscriptCommitVersion(committed));
+            transaction.Commit();
+            return result;
         }
         catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
         {

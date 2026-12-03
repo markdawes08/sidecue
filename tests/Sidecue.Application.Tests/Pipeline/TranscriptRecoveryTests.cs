@@ -153,6 +153,69 @@ public sealed partial class TranscriptCaptureLifecycleTests
     }
 
     [Fact]
+    public async Task TargetedLookupAdvancesRecoveryVersionFromItsConsistentRead()
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var clock = new Clock();
+        var factory = new CaptureFactory();
+        var store = new Store();
+        var inner = new StoredEffects();
+        var updates = Channel.CreateUnbounded<TranscriptPipelineUpdate>();
+        await using var effects = new TranscriptCaptureEffects(Session, inner, factory, store,
+            (update, _) => { Assert.True(updates.Writer.TryWrite(update)); return ValueTask.CompletedTask; }, 8, 8);
+        await using var coordinator = new SessionLifecycleCoordinator(Session, clock, effects, TimeSpan.FromSeconds(2));
+        effects.AttachLifecycle(coordinator);
+        await coordinator.StartAsync(timeout.Token);
+        Batch active = Assert.Single(factory.Batches);
+        Assert.Equal(0, effects.RecoverySnapshot.LastConfirmedCommitVersion.Value);
+
+        var previouslyCommitted = Final(active.Microphone, 75, 0, 100_000);
+        _ = await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, previouslyCommitted), timeout.Token);
+        active.Mic.Queue(0, 100_000);
+        await WaitUntilAsync(() => active.Transcriber.Sent.Length == 1, timeout.Token);
+        var partial = new PartialSegment(new TranscriptEventHeader(ContractVersion.Current, active.Microphone,
+            new EventId(new Guid("77777777-7777-7777-7777-777777777777")), new EventSequence(76)),
+            new SegmentId(new Guid("88888888-8888-8888-8888-888888888888")), new SegmentRevision(1),
+            Interval(0, 100_000), "Synthetic pending");
+        active.Transcriber.Send(partial);
+        Assert.Equal(TranscriptPipelineUpdateKind.Partial, (await updates.Reader.ReadAsync(timeout.Token)).Kind);
+        Assert.True(effects.RecoverySnapshot.LastConfirmedVersionKnown);
+        Assert.Equal(1, effects.RecoverySnapshot.LastConfirmedCommitVersion.Value);
+        active.Transcriber.Complete();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task FailedOrMismatchedLookupEntersRecoveryWithoutTrustingItsVersion(bool fail)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var clock = new Clock();
+        var factory = new CaptureFactory();
+        var store = new Store { FailLookups = fail, ReturnWrongLookupIdentity = !fail };
+        var inner = new StoredEffects();
+        await using var effects = new TranscriptCaptureEffects(Session, inner, factory, store,
+            (_, _) => ValueTask.CompletedTask, 8, 8);
+        await using var coordinator = new SessionLifecycleCoordinator(Session, clock, effects, TimeSpan.FromSeconds(2));
+        effects.AttachLifecycle(coordinator);
+        await coordinator.StartAsync(timeout.Token);
+        Batch active = Assert.Single(factory.Batches);
+        active.Mic.Queue(0, 100_000);
+        await WaitUntilAsync(() => active.Transcriber.Sent.Length == 1, timeout.Token);
+        var partial = new PartialSegment(new TranscriptEventHeader(ContractVersion.Current, active.Microphone,
+            new EventId(new Guid("77777777-7777-7777-7777-777777777777")), new EventSequence(1)),
+            new SegmentId(new Guid("88888888-8888-8888-8888-888888888888")), new SegmentRevision(1),
+            Interval(0, 100_000), "Synthetic pending");
+        active.Transcriber.Send(partial);
+        await WaitUntilAsync(() => coordinator.Snapshot.State == SessionLifecycleState.RecoveryRequired, timeout.Token);
+        Assert.Equal(fail ? EventErrorCategory.StorageUnavailable : EventErrorCategory.ProtocolConflict, coordinator.Snapshot.Error);
+        Assert.True(effects.RecoverySnapshot.LastConfirmedVersionKnown);
+        Assert.Equal(0, effects.RecoverySnapshot.LastConfirmedCommitVersion.Value);
+        Assert.Empty(store.Entries);
+        active.Transcriber.Complete();
+    }
+
+    [Fact]
     public async Task ProlongedWriteTriggersRecoveryAndCannotBeRetriedUntilItsOutcomeSettles()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
@@ -535,6 +598,9 @@ public sealed partial class TranscriptCaptureLifecycleTests
 
         public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) =>
             inner.ReadSessionAsync(id, ct);
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct) =>
+            inner.LookupFinalizedSegmentAsync(source, segmentId, ct);
     }
 
     private sealed class UnreadableStore : ISessionStore
@@ -544,5 +610,8 @@ public sealed partial class TranscriptCaptureLifecycleTests
 
         public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) =>
             Task.FromException<SessionSnapshot>(new IOException("Synthetic storage failure."));
+
+        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct) =>
+            Task.FromException<FinalizedSegmentLookup>(new IOException("Synthetic storage failure."));
     }
 }

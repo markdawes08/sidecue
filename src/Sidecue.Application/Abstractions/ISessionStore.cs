@@ -22,6 +22,13 @@ public interface ISessionStore
     /// </remarks>
     Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct);
 
+    /// <summary>Check whether a source-scoped segment has a durable final or amendment.</summary>
+    /// <remarks>
+    /// Read the finalized flag and session's current commit version from the same consistent
+    /// store snapshot. No transcript text is returned. The caller checks the returned identity.
+    /// </remarks>
+    Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct);
+
     /// <summary>Read consistent committed evidence for one session.</summary>
     /// <remarks>
     /// Cancellation ends the read, not the session. The returned snapshot owns no

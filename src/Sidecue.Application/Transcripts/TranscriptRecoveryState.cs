@@ -134,9 +134,14 @@ internal sealed class TranscriptRecoveryState
 
     public void ObserveSnapshot(SessionSnapshot snapshot)
     {
+        ObserveVersion(snapshot.CommitVersion);
+    }
+
+    public void ObserveVersion(TranscriptCommitVersion version)
+    {
         lock (sync)
         {
-            confirmedVersion = Math.Max(confirmedVersion, snapshot.CommitVersion.Value);
+            confirmedVersion = Math.Max(confirmedVersion, version.Value);
             confirmedVersionKnown = true;
         }
     }
