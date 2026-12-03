@@ -4,9 +4,11 @@ Updated December 3, 2026. Architecture baseline 0.1. [The backlog](../tasks/back
 
 ## Next block on this PC
 
-There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfile -File tools/show-task.ps1` for the current blockers and dependencies. The open verification needs are listed below. Do not bypass a gate or start an unready task.
+SC-010I is the next dependency-ready leaf on this PC. It addresses a reproduced upload-gate edge case where a zero-duration transcript final can pass without confirmed audio. Run `powershell -NoProfile -File tools/show-task.ps1` for the current task and external blockers. Do not bypass a gate or start an unready task. [Pre-fix evidence](evidence/SC-010I/2026-12-03-preflight.md)
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+SC-010H lets a failed or uncertain upload admission be abandoned atomically, releases its pending slot, and prevents late confirmation from adding supported audio. Application tests passed 187 of 187 and replay passed 19 of 19. Real transport integration must still emit known or uncertain gaps and use the actual send boundary; that remains on SC-010A. [Settlement evidence](evidence/SC-010H/2026-12-03.md)
 
 SC-017D adds a reusable WPF answer preview with distinct streaming, partial and terminal labels, unknown usage, bounded text and accessible display values. The final focused answer, transcript and shell checks passed 6 of 6 after isolating the new WPF tests from concurrent classes; the initial combined timeout and its unconfirmed cause are recorded in the evidence. The preview is not yet connected to the overlay. SC-017A retains full-answer access and actual lifecycle-to-UI publication; SC-017C retains physical focus and sharing checks. [Answer display evidence](evidence/SC-017D/2026-12-03.md) · [Sequencing decision](DECISIONS.md#adr-023-local-answer-display)
 

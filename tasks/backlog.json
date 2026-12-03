@@ -2986,6 +2986,8 @@
         "SC-010E",
         "SC-010F",
         "SC-010G",
+        "SC-010H",
+        "SC-010I",
         "SC-010A",
         "SC-010B",
         "SC-010C"
@@ -3224,6 +3226,118 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-010H",
+      "phase": 1,
+      "title": "Settle failed and uncertain transcript upload admissions",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Provide an atomic unsuccessful settlement for an admitted upload without confirming its audio interval.",
+        "Prevent late confirmation after unsuccessful settlement and release pending capacity."
+      ],
+      "acceptance": [
+        "Exactly one confirmation or unsuccessful settlement can take effect for an admission, including racing calls and repeated settlement.",
+        "Unsuccessful sends do not independently justify transcript evidence, and repeated settled failures do not exhaust the bounded pending-admission capacity."
+      ],
+      "validation": [
+        "Reproduce the missing settlement capacity defect and retain the failing synthetic result; test successful, failed, late and racing settlement, cutoff and recovery behavior.",
+        "Run affected application and replay suites and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "out_of_scope": [
+        "No production transport integration, native capture, live provider, gap emission or physical verification. SC-010A remains responsible for recording gaps and using settlement at the real send boundary."
+      ],
+      "prerequisites": [
+        "The completed SC-010E local upload gate and synthetic session fixtures."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-010H/2026-12-03.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010I",
+      "phase": 1,
+      "title": "Fence unsupported zero-duration transcript evidence",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010E",
+        "SC-010H"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Correct the upload gate's handling of zero-duration transcript text so it cannot pass without confirmed audio coverage.",
+        "Preserve supported boundary, status and gap event semantics and source, epoch, cutoff and recovery fences."
+      ],
+      "acceptance": [
+        "Unconfirmed zero-duration text cannot be accepted as supported evidence in live or recovery paths.",
+        "Supported positive-duration evidence and valid point, boundary and gap events retain their intended semantics."
+      ],
+      "validation": [
+        "Reproduce the pre-fix zero-duration final and test partials, finals, amendments, source/timeline mismatch, cutoff and recovery alongside confirmed positive-duration evidence.",
+        "Run affected application and replay checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "out_of_scope": [
+        "No global ban on point intervals, provider transport changes, real device work or phase-gate changes."
+      ],
+      "prerequisites": [
+        "Completed SC-010H settlement; inspect the pre-fix synthetic failure and timing contracts."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-010I/2026-12-03-preflight.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-010A",
       "phase": 1,
       "title": "Connect the bounded two-source transcript pipeline",
@@ -3236,7 +3350,9 @@
         "SC-008",
         "SC-009",
         "SC-010E",
-        "SC-010G"
+        "SC-010G",
+        "SC-010H",
+        "SC-010I"
       ],
       "requires_gates": [
         "G0"
@@ -3264,7 +3380,7 @@
         "No failure-recovery UI, real-device verification or new provider protocol behavior."
       ],
       "prerequisites": [
-        "SC-003/007/008/009 complete, G0 passed, and D/E available for adapter integration."
+        "SC-003/007/008/009 complete, G0 passed, and D/E/G/H/I available for adapter integration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3285,7 +3401,7 @@
         "Adapt the active-opening Windows capture run to the lifecycle's inert lease and synchronous nonblocking capture/upload fence; verify pause/end races using the composed pipeline.",
         "Allocate disjoint speech epoch ranges across capture runs for one logical source, route capture-status gaps, and resolve the enabled Deepgram credential from current-user DPAPI for the pinned runtime configuration.",
         "Exercise the SC-010D provisional retraction through the production composition, including a late replay. Confirm the live row clears without a durable transcript write.",
-        "Wire the SC-010E upload gate into the real transport at its actual send-start boundary, including confirmed-send and failure handling. Verify a ticket obtained before Pause cannot initiate a new send after the fence, and test reconnect epoch mapping with the native capture adapter."
+        "Wire the SC-010E/H upload gate into the real transport at its actual send-start boundary, settle failed or uncertain sends and emit their known or uncertain gaps. Verify a ticket obtained before Pause cannot initiate a new send after the fence, and test reconnect epoch mapping with the native capture adapter."
       ],
       "blockers": [],
       "owner": null

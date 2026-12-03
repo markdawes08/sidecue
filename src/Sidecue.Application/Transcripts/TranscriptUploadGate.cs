@@ -68,7 +68,11 @@ public sealed class TranscriptUploadGate
     internal void ConfirmWrite() => Update(value => value with { Writing = false });
 
     /// <summary>Atomically admits an upload at the transport's actual send boundary.</summary>
-    /// <remarks>The transport must call this immediately as it starts its send, and confirm only a completed send.</remarks>
+    /// <remarks>
+    /// The transport must call this immediately as it starts its send, confirm only a completed
+    /// send, and abandon a send that cannot be confirmed. The caller must account for the
+    /// unsent or uncertain interval as a gap; abandoning a ticket does not emit one.
+    /// </remarks>
     public bool TryBeginUpload(AudioFrameMetadata frame, out TranscriptUploadAdmission? admission)
     {
         ArgumentNullException.ThrowIfNull(frame);
@@ -124,6 +128,17 @@ public sealed class TranscriptUploadGate
         }
     }
 
+    internal bool TryAbandon(TranscriptUploadAdmission admission)
+    {
+        while (true)
+        {
+            var current = Volatile.Read(ref state);
+            if (!current.Pending.Contains(admission)) return false;
+            var next = current with { Pending = current.Pending.Remove(admission) };
+            if (ReferenceEquals(Interlocked.CompareExchange(ref state, next, current), current)) return true;
+        }
+    }
+
     internal bool Accept(TranscriptEvent value) => Accept(value, Volatile.Read(ref state));
 
     // Recovery still validates the original cutoff and confirmed sends after the live gate is sealed.
@@ -175,6 +190,12 @@ public sealed class TranscriptUploadGate
 }
 
 /// <summary>A send admitted before a fence. Confirm only after the transport reports a successful send.</summary>
+/// <remarks>
+/// On a definite failure or uncertain send outcome, the caller that successfully abandons the
+/// admission must record the appropriate gap using its source and interval. An uncertain send
+/// must not be treated as confirmed or resent. These transitions release gate metadata but do
+/// not emit gaps. A false abandonment result leaves outcome ownership with the prior resolver.
+/// </remarks>
 public sealed class TranscriptUploadAdmission
 {
     private readonly TranscriptUploadGate gate;
@@ -184,7 +205,17 @@ public sealed class TranscriptUploadAdmission
         Source = source;
         Interval = interval;
     }
-    internal SourceIdentity Source { get; }
-    internal TimelineInterval Interval { get; }
+    /// <summary>The source whose attempted upload must be accounted for.</summary>
+    public SourceIdentity Source { get; }
+    /// <summary>The attempted upload interval.</summary>
+    public TimelineInterval Interval { get; }
+    /// <summary>Confirm a successfully completed send, unless this admission was already abandoned.</summary>
     public void Confirm() => gate.Confirm(this);
+
+    /// <summary>Abandon an unconfirmed send and release its pending admission.</summary>
+    /// <returns>
+    /// True when this call removed the pending admission. False when it was already confirmed
+    /// or abandoned. Confirmation after a successful abandonment has no effect.
+    /// </returns>
+    public bool TryAbandon() => gate.TryAbandon(this);
 }
