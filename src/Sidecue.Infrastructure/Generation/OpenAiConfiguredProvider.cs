@@ -20,7 +20,7 @@ public sealed record OpenAiProviderConfiguration
 
 /// <summary>Creates an adapter for the specifically enabled configuration and no other provider.</summary>
 /// <remarks>The caller owns and disposes the supplied transport after all requests finish.</remarks>
-public sealed class OpenAiConfiguredProvider
+public sealed partial class OpenAiConfiguredProvider
 {
     public OpenAiConfiguredProvider(AssistanceProfileVersion profile, OpenAiProviderConfiguration configuration,
         IOpenAiResponsesTransport transport, TimeProvider? timeProvider = null)
@@ -34,7 +34,10 @@ public sealed class OpenAiConfiguredProvider
 
         var boundedTransport = new RetryingOpenAiResponsesTransport(transport, configuration.RetryPolicy, timeProvider);
         Adapter = new OpenAiGenerationAdapter(profile, configuration.Capability, boundedTransport);
+        ContextCounter = new OpenAiTranscriptContextCounter(profile, configuration.Capability, boundedTransport);
     }
 
     public OpenAiGenerationAdapter Adapter { get; }
+    // Internal until lifecycle admission and real-provider consent are integrated.
+    internal IAsyncTranscriptContextTokenCounter ContextCounter { get; }
 }

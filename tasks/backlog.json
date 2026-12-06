@@ -4473,7 +4473,8 @@
         "SC-008",
         "SC-014A",
         "SC-014D",
-        "SC-014E"
+        "SC-014E",
+        "SC-015D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4497,7 +4498,7 @@
         "No provider requests, real document retrieval algorithm or automatic suggestions; use supplied evidence through existing seams."
       ],
       "prerequisites": [
-        "Use the verified SC-008 store, SC-014A profile versions, the SC-014D transcript assembler, SC-014E fitting path, typed evidence inputs and reviewed model capability configuration."
+        "Use the verified SC-008 store, SC-014A profile versions, the SC-014D transcript assembler, SC-014E fitting path, SC-015D formatter counter, typed evidence inputs and reviewed model capability configuration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -4517,7 +4518,7 @@
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
         "Preserve source, time and reason provenance for known transcript gaps. SC-014D reports their count as an omission.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
-        "Integrate SC-014E with a trusted immutable profile and the enabled provider's exact request format and counter. Enforce explicit provider consent, bound repeated transmissions, and fence count/send admission and stale results; SC-015A otherwise rejects over-budget requests."
+        "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and preserve typed provider errors for user-facing handling; the local fitter currently returns general CounterFailed."
       ],
       "blockers": [],
       "owner": null
@@ -4614,6 +4615,7 @@
       "children": [
         "SC-015A",
         "SC-015B",
+        "SC-015D",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -4735,6 +4737,66 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-015D",
+      "phase": 2,
+      "title": "Connect frozen-context fitting to the OpenAI request formatter",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-014E",
+        "SC-015B"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Connect the frozen-context fitter to the existing OpenAI request formatter and the configured provider's shared bounded transport using synthetic fixtures.",
+        "Validate the pinned profile, provider/model configuration, budgets and capabilities before counting."
+      ],
+      "acceptance": [
+        "Fitting counts the exact formatted candidate used by generation; all identity, omission and context bounds are preserved.",
+        "The counter and generation adapter share the same bounded transport admission. Disabled or mismatched settings fail before contacting the transport.",
+        "No raw prompt or provider error content enters diagnostics, and cancellation remains bounded."
+      ],
+      "validation": [
+        "Run a synthetic over-budget snapshot through fitting and generation; compare the candidate count request and final generation payload, including schema and action instructions.",
+        "Test disabled/mismatched configuration and profile, cancellation, counter failure and shared transport admission with synthetic fakes; run affected generation and application checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "No live provider, production composition, credential resolution or lifecycle send fencing. SC-014B/C and SC-016 retain consent, trusted profile provenance, typed user-facing failures and stale/send fencing."
+      ],
+      "prerequisites": [
+        "Completed SC-014E fitter and SC-015B configured generation transport; use synthetic inputs and fake transport only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-015D/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -4745,7 +4807,8 @@
         "SC-001",
         "SC-014D",
         "SC-014",
-        "SC-015B"
+        "SC-015B",
+        "SC-015D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",

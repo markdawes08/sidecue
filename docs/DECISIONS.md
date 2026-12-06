@@ -30,6 +30,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-024](#adr-024-local-durable-start-deadline) | Adopted | Bound an unresolved local durable-start wait while retaining its settlement signal | Real store admission, reconciliation and interruption recovery remain on SC-012A |
 | [ADR-025](#adr-025-local-finalization-deadline) | Adopted | Bound an unresolved local durable-finalization wait while retaining its settlement signal | Real store recovery fencing and reconciliation remain required |
 | [ADR-026](#adr-026-local-asynchronous-context-fitting) | Adopted | Fit frozen transcript requests with bounded synthetic asynchronous counts | Real provider counting, consent and request fencing remain required |
+| [ADR-027](#adr-027-local-formatted-context-counting) | Adopted | Count fitted requests with the existing OpenAI formatter and shared bounded transport in synthetic tests | Real consent, send fencing, error presentation and live verification remain required |
 
 ## ADR-013 Local transcript storage development
 
@@ -116,6 +117,12 @@ SC-012E is a standalone prerequisite of SC-010B and SC-012A. A deadline enters r
 Adopted December 5, 2026. SC-014D builds immutable transcript-only snapshots using a synchronous test counter; SC-015A counts asynchronously with the provider and rejects an oversized request instead of rebuilding it. The completed local contracts support fitting a frozen synthetic snapshot without contacting a provider or changing durable history. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
 
 SC-014E is a local child and prerequisite of SC-014B. SC-014B/C and SC-016 retain their original dependencies, acceptance and verification. Actual counting can transmit context, potentially more than once, and needs explicit provider enablement, exact-format/profile matching, send admission and stale-request fencing before integration. Nonadditive counts mean bounded selection cannot claim an optimal subset. No external evidence requirement, phase gate or user-data migration changes.
+
+## ADR-027 Local formatted context counting
+
+Adopted December 5, 2026. SC-014E fits frozen transcript snapshots using an injected asynchronous counter; SC-015B supplies a configured OpenAI adapter and bounded transport. The completed paths support testing formatter parity and shared admission with synthetic inputs without contacting a provider. [Fitting evidence](evidence/SC-014E/2026-12-05.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
+
+SC-015D is an additional child and prerequisite of SC-014B and SC-015C. Their original dependencies, scope, acceptance and verification remain intact. The counter is internal and is not wired to Desktop. A real count transmits context, possibly repeatedly; product integration must enforce explicit provider enablement, trusted profile identity, bounded overall transmission/cost, actual send admission, stale-result fencing and typed errors. No phase gate, external evidence requirement or user-data migration changes.
 
 ## Selections to resolve during implementation
 

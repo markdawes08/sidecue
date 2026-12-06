@@ -1,0 +1,248 @@
+using System.Runtime.CompilerServices;
+using System.Text.Json;
+using Sidecue.Application.Actions;
+using Sidecue.Application.Context;
+using Sidecue.Core.Contracts;
+using Sidecue.Infrastructure.Generation;
+using Xunit;
+
+namespace Sidecue.Infrastructure.Tests.Generation;
+
+public sealed class OpenAiFittedContextTests
+{
+    private const string Schema = """{"type":"object","properties":{"answer":{"type":"string"}},"required":["answer"],"additionalProperties":false}""";
+    private static readonly SessionId Session = new(Id(1));
+    private static readonly TimelineEpochId Timeline = new(Id(2));
+    private static readonly ProfileVersionId ProfileId = new(Id(3));
+    private static readonly GenerationConfiguration Generation = new(
+        new ProviderConfigurationReference("openai", "synthetic-config"), "synthetic-model", "synthetic-capability");
+    private static readonly OpenAiRetryPolicy Policy = new(1, TimeSpan.FromSeconds(2), TimeSpan.Zero, TimeSpan.Zero);
+
+    [Fact]
+    public async Task FittedCandidateMatchesGenerationCountAndStreamInput()
+    {
+        var profile = Profile();
+        var input = Snapshot(Generation, 4);
+        var transport = new SyntheticTransport(CountByTranscript);
+        var configured = Provider(profile, transport, supportsSchema: true);
+
+        ContextFitResult fit = await new AsyncFrozenContextFitter(configured.ContextCounter)
+            .FitAsync(input, profile, TestContext.Current.CancellationToken);
+
+        Assert.Equal(ContextFitOutcome.Fitted, fit.Outcome);
+        var fitted = Assert.IsType<ContextSnapshot>(fit.Snapshot);
+        Assert.Equal(input.Fence, fitted.Fence);
+        Assert.Equal(input.TranscriptVersion, fitted.TranscriptVersion);
+        Assert.Equal(input.Request.ProfileVersionId, fitted.Request.ProfileVersionId);
+        Assert.Equal(["t-3", "t-4"], fitted.Transcript.Select(item => item.CitationId.Value));
+        Assert.Equal(2, Assert.Single(fitted.Omissions, item => item.Reason == ContextOmissionReason.TokenBudget).Count);
+        Assert.Equal(4, input.Transcript.Length);
+
+        var events = await CollectAsync(configured.Adapter.GenerateAsync(fitted, TestContext.Current.CancellationToken));
+        Assert.Single(events.OfType<AnswerCompleted>());
+        Assert.Empty(events.OfType<AnswerFailed>());
+        Assert.All(events, item => Assert.Equal(input.Fence, item.Header.Fence));
+        Assert.Equal(3, transport.CountCalls); // Two fitting counts, then generation's own count.
+        Assert.Equal(1, transport.StreamCalls);
+        byte[][] counts = transport.CountBodies;
+        Assert.Equal(counts[1], counts[2]);
+        using var counted = JsonDocument.Parse(counts[1]);
+        using var streamed = JsonDocument.Parse(Assert.IsType<byte[]>(transport.StreamBody));
+        foreach (string key in new[] { "model", "instructions", "input", "text" })
+            Assert.Equal(counted.RootElement.GetProperty(key).GetRawText(), streamed.RootElement.GetProperty(key).GetRawText());
+        Assert.True(ActionInstructionCatalog.TryGet(input.Request.Action, input.Request.ActionTemplateVersion, out string? action));
+        Assert.Contains(Assert.IsType<string>(action), counted.RootElement.GetProperty("instructions").GetString(), StringComparison.Ordinal);
+        Assert.Equal("json_schema", counted.RootElement.GetProperty("text").GetProperty("format").GetProperty("type").GetString());
+        Assert.False(streamed.RootElement.GetProperty("store").GetBoolean());
+        using var user = UserPayload(counted.RootElement);
+        Assert.Equal(["t-3", "t-4"], user.RootElement.GetProperty("transcript").EnumerateArray().Select(item => item.GetProperty("citation").GetString()));
+        Assert.Contains(user.RootElement.GetProperty("omissions").EnumerateArray(), item =>
+            item.GetProperty("reason").GetString() == "TokenBudget" && item.GetProperty("count").GetInt32() == 2);
+        Assert.DoesNotContain("Synthetic transcript", fit.ToString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DisabledOrMismatchedConfigurationCannotUseTransport()
+    {
+        var transport = new SyntheticTransport((_, _, _) => Task.FromResult(1));
+        var profile = Profile();
+        Assert.Throws<OpenAiTransportException>(() => new OpenAiConfiguredProvider(profile,
+            new OpenAiProviderConfiguration(false, new OpenAiModelCapability(Generation, false, true), Policy), transport));
+        var otherProvider = GenerationFor("other-provider", "synthetic-model");
+        Assert.Throws<OpenAiTransportException>(() => new OpenAiConfiguredProvider(profile,
+            new OpenAiProviderConfiguration(true, new OpenAiModelCapability(otherProvider, false, true), Policy), transport));
+
+        var configured = Provider(profile, transport, supportsSchema: true);
+        var snapshot = Snapshot(Generation, 1);
+        var altered = Profile(behavior: "Different synthetic behavior"); // Same ID and model, different actual instructions.
+        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(snapshot, altered, TestContext.Current.CancellationToken));
+        var otherModel = GenerationFor("openai", "other-model");
+        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(Snapshot(otherModel, 1), profile, TestContext.Current.CancellationToken));
+        var withoutSchemaCapability = Provider(profile, transport, supportsSchema: false);
+        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+            withoutSchemaCapability.ContextCounter.CountInputTokensAsync(snapshot, profile, TestContext.Current.CancellationToken));
+        Assert.Equal(0, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
+    }
+
+    [Fact]
+    public async Task UnsupportedTemplateOrMalformedSchemaFailsBeforeTransport()
+    {
+        var transport = new SyntheticTransport((_, _, _) => Task.FromResult(1));
+        var profile = Profile();
+        var configured = Provider(profile, transport, supportsSchema: true);
+        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(Snapshot(Generation, 0, templateVersion: 999), profile,
+                TestContext.Current.CancellationToken));
+        var invalidProfile = Profile(schema: "synthetic-invalid-schema");
+        var invalidProvider = Provider(invalidProfile, transport, supportsSchema: true);
+        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+            invalidProvider.ContextCounter.CountInputTokensAsync(Snapshot(Generation, 0), invalidProfile,
+                TestContext.Current.CancellationToken));
+        Assert.Equal(0, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
+    }
+
+    [Fact]
+    public async Task CounterFailuresStayContentFreeAndCancellationPropagates()
+    {
+        var profile = Profile();
+        var snapshot = Snapshot(Generation, 0);
+        var transport = new SyntheticTransport((_, _, _) =>
+            Task.FromException<int>(new InvalidOperationException("synthetic-private-content")));
+        var configured = Provider(profile, transport, supportsSchema: true);
+        ContextFitResult result = await new AsyncFrozenContextFitter(configured.ContextCounter)
+            .FitAsync(snapshot, profile, TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.DoesNotContain("synthetic-private-content", result.ToString(), StringComparison.Ordinal);
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        int priorCalls = transport.CountCalls;
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(snapshot, profile, cancelled.Token));
+        Assert.Equal(priorCalls, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
+    }
+
+    [Fact]
+    public async Task CounterAndGenerationShareOneTransportAdmissionThroughCancellation()
+    {
+        var profile = Profile();
+        var snapshot = Snapshot(Generation, 0);
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var transport = new SyntheticTransport((call, _, _) =>
+        {
+            if (call != 1) return Task.FromResult(1);
+            entered.TrySetResult();
+            return pending.Task; // Deliberately ignores cancellation.
+        });
+        var configured = Provider(profile, transport, supportsSchema: true);
+        using var firstCancellation = new CancellationTokenSource();
+        Task<int> first = configured.ContextCounter.CountInputTokensAsync(snapshot, profile, firstCancellation.Token);
+        await entered.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+        try
+        {
+            using var generationCancellation = new CancellationTokenSource();
+            await using var stream = configured.Adapter.GenerateAsync(snapshot, generationCancellation.Token)
+                .GetAsyncEnumerator(TestContext.Current.CancellationToken);
+            Assert.True(await stream.MoveNextAsync());
+            Assert.IsType<AnswerStarted>(stream.Current);
+            Task<bool> waiting = stream.MoveNextAsync().AsTask();
+            generationCancellation.Cancel();
+            Assert.True(await waiting.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+            Assert.IsType<AnswerCancelled>(stream.Current);
+            Assert.Equal(1, transport.CountCalls);
+            Assert.Equal(0, transport.StreamCalls);
+
+            firstCancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => first);
+            using var blocked = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                configured.ContextCounter.CountInputTokensAsync(snapshot, profile, blocked.Token));
+            Assert.Equal(1, transport.CountCalls);
+        }
+        finally { pending.TrySetResult(1); }
+        Assert.Equal(1, await configured.ContextCounter.CountInputTokensAsync(snapshot, profile, TestContext.Current.CancellationToken)
+            .WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken));
+        Assert.Equal(2, transport.CountCalls);
+    }
+
+    private static int TranscriptCount(OpenAiRequestPayload payload)
+    {
+        using var request = JsonDocument.Parse(payload.CountBody);
+        using var user = UserPayload(request.RootElement);
+        return user.RootElement.GetProperty("transcript").GetArrayLength();
+    }
+    private static Task<int> CountByTranscript(int _, OpenAiRequestPayload payload, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult(TranscriptCount(payload) > 2 ? 100 : 20);
+    }
+    private static JsonDocument UserPayload(JsonElement root) => JsonDocument.Parse(
+        Assert.IsType<string>(root.GetProperty("input")[0].GetProperty("content")[0].GetProperty("text").GetString()));
+    private static OpenAiConfiguredProvider Provider(AssistanceProfileVersion profile, IOpenAiResponsesTransport transport, bool supportsSchema) =>
+        new(profile, new OpenAiProviderConfiguration(true, new OpenAiModelCapability(Generation, false, supportsSchema), Policy), transport);
+    private static GenerationConfiguration GenerationFor(string provider, string model) =>
+        new(new ProviderConfigurationReference(provider, "synthetic-config"), model, "synthetic-capability");
+    private static AssistanceProfileVersion Profile(string behavior = "Synthetic profile behavior", string? schema = Schema)
+    {
+        var budget = new TokenBudget(40, 20);
+        var model = new AssistanceModelSettings(Generation, budget, 60, 20);
+        return new AssistanceProfileVersion(new AssistanceProfileId(Id(4)), ProfileId, 1,
+            new AssistanceProfileSettings(behavior, "", "", schema, model, model), DateTimeOffset.UnixEpoch);
+    }
+    private static ContextSnapshot Snapshot(GenerationConfiguration generation, int count, int templateVersion = 1)
+    {
+        var request = new AssistRequest(ContractVersion.Current,
+            new AnswerFence(Session, new ContextEpoch(2), new RequestId(Id(5))), AssistAction.AnswerQuestion, ProfileId,
+            new TranscriptCommitVersion(10), Position(0), AssistOutputProfile.Concise, new TokenBudget(40, 20), "en",
+            "Synthetic question", templateVersion);
+        return new ContextSnapshot(request, generation, Enumerable.Range(1, count).Select(Entry));
+    }
+    private static TranscriptContextEntry Entry(int value)
+    {
+        var source = new SourceIdentity(Session, new SourceId(Id(6)), new StreamEpoch(0));
+        var header = new TranscriptEventHeader(ContractVersion.Current, source, new EventId(Id(100 + value)), new EventSequence(value));
+        var interval = new TimelineInterval(Position(value * 10), Position(value * 10 + 5));
+        var final = new FinalSegment(header, new SegmentId(Id(200 + value)), new SegmentRevision(1), [interval], TimingCertainty.Exact, "Synthetic transcript");
+        return new TranscriptContextEntry(new CitationId($"t-{value}"), new TranscriptCommitVersion(value), final);
+    }
+    private static TimelinePosition Position(long value) => new(Timeline, new SessionOffset(value));
+    private static Guid Id(int value) => new(value, 0, 0, new byte[8]);
+    private static async Task<List<AnswerEvent>> CollectAsync(IAsyncEnumerable<AnswerEvent> stream)
+    {
+        var result = new List<AnswerEvent>();
+        await foreach (AnswerEvent item in stream) result.Add(item);
+        return result;
+    }
+
+    private sealed class SyntheticTransport(Func<int, OpenAiRequestPayload, CancellationToken, Task<int>> count) : IOpenAiResponsesTransport
+    {
+        private readonly object sync = new();
+        private readonly List<byte[]> countBodies = [];
+        private byte[]? streamBody;
+        private int countCalls;
+        private int streamCalls;
+        public int CountCalls => Volatile.Read(ref countCalls);
+        public int StreamCalls => Volatile.Read(ref streamCalls);
+        public byte[][] CountBodies { get { lock (sync) return countBodies.ToArray(); } }
+        public byte[]? StreamBody { get { lock (sync) return streamBody; } }
+        public Task<int> CountInputTokensAsync(OpenAiRequestPayload payload, CancellationToken ct)
+        {
+            int call = Interlocked.Increment(ref countCalls);
+            lock (sync) countBodies.Add(payload.CountBody.ToArray());
+            return count(call, payload, ct);
+        }
+        public async IAsyncEnumerable<string> StreamAsync(OpenAiRequestPayload payload, [EnumeratorCancellation] CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Interlocked.Increment(ref streamCalls);
+            lock (sync) streamBody = payload.StreamBody.ToArray();
+            await Task.Yield();
+            yield return """{"type":"response.completed","response":{"status":"completed"}}""";
+        }
+    }
+}

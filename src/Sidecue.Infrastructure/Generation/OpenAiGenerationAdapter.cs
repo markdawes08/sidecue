@@ -72,17 +72,7 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
         Exception? failure = null;
         try
         {
-            AssistanceModelSettings settings = snapshot.Request.OutputProfile == AssistOutputProfile.Concise
-                ? profile.Settings.Live : profile.Settings.Detailed;
-            if (snapshot.Request.ProfileVersionId != profile.Id ||
-                snapshot.Generation != settings.Generation ||
-                snapshot.Generation != capability.Generation ||
-                (profile.Settings.OutputSchema is not null && !capability.SupportsStructuredOutput) ||
-                !string.Equals(snapshot.Generation.Provider.ProviderId, "openai", StringComparison.Ordinal) ||
-                snapshot.Request.Budget.InputTokens > settings.Budget.InputTokens ||
-                snapshot.Request.Budget.OutputTokens > settings.Budget.OutputTokens ||
-                (long)snapshot.Request.Budget.InputTokens + snapshot.Request.Budget.OutputTokens > settings.ContextLimit)
-                throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
+            ValidateSnapshot(snapshot, profile, capability);
             payload = await Task.Run(() => OpenAiRequestFormatter.Create(snapshot, profile, image), ct).ConfigureAwait(false);
         }
         catch (Exception error) when (IsOperational(error)) { failure = error; }
@@ -236,6 +226,23 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
         if (ct.IsCancellationRequested) yield return new AnswerCancelled(Next());
         else if (disposalFailure is not null) yield return new AnswerFailed(Next(), Category(disposalFailure));
         else if (completed is not null) yield return completed;
+    }
+
+    // Shared with the transcript counter so counting and generation reject the same configuration.
+    internal static void ValidateSnapshot(ContextSnapshot snapshot, AssistanceProfileVersion profile,
+        OpenAiModelCapability capability)
+    {
+        AssistanceModelSettings settings = snapshot.Request.OutputProfile == AssistOutputProfile.Concise
+            ? profile.Settings.Live : profile.Settings.Detailed;
+        if (snapshot.Request.ProfileVersionId != profile.Id ||
+            snapshot.Generation != settings.Generation ||
+            snapshot.Generation != capability.Generation ||
+            (profile.Settings.OutputSchema is not null && !capability.SupportsStructuredOutput) ||
+            !string.Equals(snapshot.Generation.Provider.ProviderId, "openai", StringComparison.Ordinal) ||
+            snapshot.Request.Budget.InputTokens > settings.Budget.InputTokens ||
+            snapshot.Request.Budget.OutputTokens > settings.Budget.OutputTokens ||
+            (long)snapshot.Request.Budget.InputTokens + snapshot.Request.Budget.OutputTokens > settings.ContextLimit)
+            throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
     }
 
     private static Frame Parse(string json)
