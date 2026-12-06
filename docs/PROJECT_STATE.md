@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-014G assembles transcript-only context from the local transcript and pinned-profile stores at an exact current, historical or empty cutoff. Application tests passed 230 of 230 and a focused test passed against a disposable local encrypted store. The service is unwired; full-history read bounds, session-existence authority, transient partials, consent and stale/send fencing remain open. [Stored-context evidence](evidence/SC-014G/2026-12-06.md) ? [Sequencing decision](DECISIONS.md#adr-034-local-stored-context)
+
 SC-017F isolates the affected answer, transcript and shell WPF tests and waits for dispatcher shutdown before reporting completion. The final combined selection passed 10 of 10 in each of three fresh processes. The prior timeout cause remains unconfirmed; SC-017A retains reliability follow-up. [Test-host evidence](evidence/SC-017F/2026-12-06.md) ? [Sequencing decision](DECISIONS.md#adr-033-local-wpf-test-host-isolation)
 
 SC-015G shares anonymous request-local source labels across transcript, provisional text and gap details, including reconnects, without treating sources as speakers. Synthetic generation tests passed 98 of 98 and application tests 224 of 224. Actual-store provenance, consent and lifecycle/send fencing remain open. [Source-label evidence](evidence/SC-015G/2026-12-05.md) ? [Sequencing decision](DECISIONS.md#adr-032-request-local-source-labels)

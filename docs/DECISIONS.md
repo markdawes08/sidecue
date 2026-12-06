@@ -193,3 +193,11 @@ This extends the provider request format and requires its label overhead to be c
 SC-017D and SC-017E recorded intermittent combined WPF test timeouts. The observed shell and transcript test hosts can report completion before their dispatcher threads shut down, and the two classes may run concurrently. SC-017F serializes the affected answer, transcript and shell classes and waits for dispatcher shutdown. This is a targeted mitigation; neither overlap nor the timeout root cause has been proven.
 
 SC-017A retains integrated UI verification, recurrence investigation and any broader test-host work. A timed-out test may still leave a hung background STA thread. Existing production acceptance, physical focus and sharing evidence, and all gates remain unchanged.
+
+## ADR-034: Local stored context
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014B requires exact-cutoff assembly from committed transcript and pinned profile versions. SC-014G tests a narrowly scoped store-backed transcript-only assembler against the existing interfaces and reviewed local encrypted store, using synthetic inputs. It validates contiguous history and constructs the requested prefix without changing durable data. This advances local integration without claiming clean-Windows validation or production readiness.
+
+The existing store reads full history before slicing; scalable bounded cutoff reads remain on SC-014B. The interface cannot distinguish a missing session from empty history, so the caller must establish session existence. SC-014B/C and SC-016 retain lifecycle authority, transient partials, consent and stale/send fencing. Original acceptance and gates remain unchanged; no persistent schema migration is introduced.
