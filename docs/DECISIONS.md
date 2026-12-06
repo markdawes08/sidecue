@@ -169,3 +169,11 @@ At SC-014F, provider requests remained unchanged and received only the gap count
 SC-014B tracks provider-facing gap details, and SC-014F made bounded details available locally. SC-015F adds scoped gap metadata to the existing formatted request and makes both assembly and provider counting account for it. Source labels are request-local and offsets relative to the Clear boundary; persistent identifiers are not sent. A full detail set that cannot fit fails or exhausts explicitly.
 
 This changes request formatting and the synchronous counter interface; implementations must rebuild and count gap details, and no persisted data migration is required. It does not authorize transmission. SC-014B/C and SC-016 retain actual-store provenance, consent, total transmission policy and send/stale fencing. SC-015C retains live verification; all parent acceptance and phase gates remain unchanged.
+
+## ADR-031: Local full-answer navigation
+
+**Status:** Accepted, December 5, 2026.
+
+SC-017A tracks access to full answers beyond the bounded SC-017D preview. SC-017E adds bounded page navigation to the reusable view using synthetic snapshots and WPF dispatcher tests. It remains a standalone prerequisite so no unfinished parent dependency or G0 verification is bypassed.
+
+SC-017A retains actual overlay composition and authoritative UI publication, SC-016 retains lifecycle/send fencing, and SC-017C retains physical focus and observer-side sharing verification. Original acceptance and gates remain unchanged. No persisted data migration is needed.

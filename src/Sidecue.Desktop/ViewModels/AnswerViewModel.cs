@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Globalization;
+using System.Windows.Input;
 using System.Windows.Threading;
 using Sidecue.Application.Assistance;
 using Sidecue.Core.Contracts;
@@ -17,6 +18,8 @@ public sealed class AnswerViewModel : INotifyPropertyChanged
     private const int MaximumDisplayCharacters = 16_000;
     private readonly Dispatcher dispatcher;
     private readonly SessionId session;
+    private readonly PageCommand previousPageCommand;
+    private readonly PageCommand nextPageCommand;
     private int pending;
     private long version = -1;
     private long sequence;
@@ -26,12 +29,17 @@ public sealed class AnswerViewModel : INotifyPropertyChanged
     private string answerText = string.Empty;
     private string usageText = "Usage unknown";
     private string displayNotice = string.Empty;
+    private string fullText = string.Empty;
+    private int[] pageStarts = [0];
+    private int pageIndex;
 
     public AnswerViewModel(Dispatcher dispatcher, SessionId session)
     {
         this.dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         if (session.Value == Guid.Empty) throw new ArgumentException("A session identity is required.", nameof(session));
         this.session = session;
+        previousPageCommand = new PageCommand(dispatcher, () => pageIndex > 0, () => Navigate(-1));
+        nextPageCommand = new PageCommand(dispatcher, () => pageIndex + 1 < pageStarts.Length, () => Navigate(1));
     }
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -39,6 +47,9 @@ public sealed class AnswerViewModel : INotifyPropertyChanged
     public string AnswerText => answerText;
     public string UsageText => usageText;
     public string DisplayNotice => displayNotice;
+    public bool HasMultiplePages => pageStarts.Length > 1;
+    public ICommand PreviousPageCommand => previousPageCommand;
+    public ICommand NextPageCommand => nextPageCommand;
 
     public async ValueTask ApplyAsync(SessionId sourceSession, AnswerProjectionSnapshot snapshot,
         CancellationToken cancellationToken)
@@ -68,29 +79,23 @@ public sealed class AnswerViewModel : INotifyPropertyChanged
             if (snapshot.NextSequence == sequence && snapshot.State != AnswerProjectionState.Failed) return;
         }
 
+        bool resetPage = snapshot.ControlVersion > version || snapshot.Fence != fence;
         version = snapshot.ControlVersion;
         sequence = snapshot.NextSequence;
         fence = snapshot.Fence;
         state = snapshot.State;
         string newStatus = Status(snapshot);
-        string newText = LimitText(snapshot.Text, out bool shortened);
-        string newNotice = shortened ? "Showing only part of this answer." : string.Empty;
         string newUsage = snapshot.Usage is { } usage
             ? string.Create(CultureInfo.InvariantCulture, $"Input tokens: {usage.InputTokens}; output tokens: {usage.OutputTokens}")
             : "Usage unknown";
 
         bool statusChanged = statusText != newStatus;
-        bool textChanged = answerText != newText;
         bool usageChanged = usageText != newUsage;
-        bool noticeChanged = displayNotice != newNotice;
         statusText = newStatus;
-        answerText = newText;
         usageText = newUsage;
-        displayNotice = newNotice;
+        SetText(snapshot.Text, resetPage);
         if (statusChanged) OnPropertyChanged(nameof(StatusText));
-        if (textChanged) OnPropertyChanged(nameof(AnswerText));
         if (usageChanged) OnPropertyChanged(nameof(UsageText));
-        if (noticeChanged) OnPropertyChanged(nameof(DisplayNotice));
     }
 
     private static string Status(AnswerProjectionSnapshot snapshot) => snapshot.State switch
@@ -113,13 +118,71 @@ public sealed class AnswerViewModel : INotifyPropertyChanged
     private static bool IsTerminal(AnswerProjectionState value) => value is
         AnswerProjectionState.Completed or AnswerProjectionState.Cancelled or AnswerProjectionState.Failed;
 
-    private static string LimitText(string value, out bool shortened)
+    private void SetText(string value, bool resetPage)
     {
-        shortened = value.Length > MaximumDisplayCharacters;
-        if (!shortened) return value;
-        int length = MaximumDisplayCharacters;
-        if (char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length])) length--;
-        return value[..length];
+        bool hadMultiplePages = HasMultiplePages;
+        bool couldGoBack = pageIndex > 0;
+        bool couldGoForward = pageIndex + 1 < pageStarts.Length;
+        fullText = value;
+        var starts = new List<int> { 0 };
+        int offset = 0;
+        while (value.Length - offset > MaximumDisplayCharacters)
+        {
+            int next = offset + MaximumDisplayCharacters;
+            if (char.IsHighSurrogate(value[next - 1]) && char.IsLowSurrogate(value[next])) next--;
+            starts.Add(next);
+            offset = next;
+        }
+        pageStarts = starts.ToArray();
+        pageIndex = resetPage ? 0 : Math.Min(pageIndex, pageStarts.Length - 1);
+        UpdatePage();
+        if (hadMultiplePages != HasMultiplePages) OnPropertyChanged(nameof(HasMultiplePages));
+        if (couldGoBack != (pageIndex > 0)) previousPageCommand.RaiseCanExecuteChanged();
+        if (couldGoForward != (pageIndex + 1 < pageStarts.Length)) nextPageCommand.RaiseCanExecuteChanged();
+    }
+
+    private void Navigate(int direction)
+    {
+        bool couldGoBack = pageIndex > 0;
+        bool couldGoForward = pageIndex + 1 < pageStarts.Length;
+        pageIndex += direction;
+        UpdatePage();
+        if (couldGoBack != (pageIndex > 0)) previousPageCommand.RaiseCanExecuteChanged();
+        if (couldGoForward != (pageIndex + 1 < pageStarts.Length)) nextPageCommand.RaiseCanExecuteChanged();
+    }
+
+    private void UpdatePage()
+    {
+        int start = pageStarts[pageIndex];
+        int end = pageIndex + 1 < pageStarts.Length ? pageStarts[pageIndex + 1] : fullText.Length;
+        string newText = start == 0 && end == fullText.Length ? fullText : fullText[start..end];
+        string newNotice = HasMultiplePages
+            ? string.Create(CultureInfo.InvariantCulture, $"Page {pageIndex + 1} of {pageStarts.Length}")
+            : string.Empty;
+        bool textChanged = answerText != newText;
+        bool noticeChanged = displayNotice != newNotice;
+        answerText = newText;
+        displayNotice = newNotice;
+        if (textChanged) OnPropertyChanged(nameof(AnswerText));
+        if (noticeChanged) OnPropertyChanged(nameof(DisplayNotice));
+    }
+
+    private sealed class PageCommand(Dispatcher dispatcher, Func<bool> canExecute, Action execute) : ICommand
+    {
+        public event EventHandler? CanExecuteChanged;
+        public bool CanExecute(object? parameter)
+        {
+            dispatcher.VerifyAccess();
+            return canExecute();
+        }
+
+        public void Execute(object? parameter)
+        {
+            dispatcher.VerifyAccess();
+            if (canExecute()) execute();
+        }
+
+        public void RaiseCanExecuteChanged() => CanExecuteChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void OnPropertyChanged(string name) => PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));

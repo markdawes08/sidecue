@@ -130,6 +130,9 @@ public sealed class AnswerViewTests
         var notice = Assert.IsType<TextBlock>(view.FindName("AnswerNotice"));
         var usage = Assert.IsType<TextBlock>(view.FindName("AnswerUsage"));
         var scroll = Assert.IsType<ScrollViewer>(view.FindName("AnswerScroll"));
+        var paging = Assert.IsType<Grid>(view.FindName("AnswerPaging"));
+        var previous = Assert.IsType<Button>(view.FindName("PreviousAnswerPage"));
+        var next = Assert.IsType<Button>(view.FindName("NextAnswerPage"));
         Assert.Equal(TextWrapping.Wrap, body.TextWrapping);
         IInputElement? focusBefore = Keyboard.FocusedElement;
 
@@ -141,7 +144,7 @@ public sealed class AnswerViewTests
         await model.ApplyAsync(Session, projection.Apply(new AnswerTextDelta(Header(fence, 1), full)).Snapshot, ct);
         Assert.True(model.AnswerText.Length <= 16_000);
         Assert.False(char.IsHighSurrogate(model.AnswerText[^1]));
-        Assert.Equal("Showing only part of this answer.", model.DisplayNotice);
+        Assert.Equal("Page 1 of 2", model.DisplayNotice);
         Assert.Equal(focusBefore, Keyboard.FocusedElement);
 
         view.Measure(new Size(320, 180));
@@ -156,7 +159,103 @@ public sealed class AnswerViewTests
         Assert.Equal(model.UsageText, AutomationProperties.GetName(usage));
         Assert.True(scroll.ScrollableHeight > 0);
         Assert.True(body.ActualWidth <= scroll.ViewportWidth + 1);
+        Assert.Equal(Visibility.Visible, paging.Visibility);
+        Assert.Equal("Previous answer page", AutomationProperties.GetName(previous));
+        Assert.Equal("Next answer page", AutomationProperties.GetName(next));
+        Assert.True(previous.Focusable);
+        Assert.True(next.Focusable);
+        Assert.Same(model.PreviousPageCommand, previous.Command);
+        Assert.Same(model.NextPageCommand, next.Command);
+        Assert.False(previous.IsEnabled);
+        Assert.True(next.IsEnabled);
+        next.Command.Execute(null);
+        Assert.Equal("Page 2 of 2", model.DisplayNotice);
+        Assert.True(previous.IsEnabled);
+        Assert.False(next.IsEnabled);
         Assert.Equal(focusBefore, Keyboard.FocusedElement);
+    });
+
+    [Fact]
+    public Task PagingReconstructsTheFullAnswerWithoutSplittingSurrogatePairs() => OnDispatcherAsync(async (dispatcher, ct) =>
+    {
+        var model = new AnswerViewModel(dispatcher, Session);
+        var projection = new AnswerEventProjection();
+        var fence = Fence(1);
+        projection.Activate(1, fence);
+        projection.Apply(new AnswerStarted(Header(fence, 0)));
+        string full = new string('x', 15_999) + "\ud83d\ude00" + new string('y', 16_000) + "\ud83d\ude00" + new string('z', 42);
+        await model.ApplyAsync(Session, projection.Apply(new AnswerTextDelta(Header(fence, 1), full)).Snapshot, ct);
+
+        Assert.True(model.HasMultiplePages);
+        Assert.Equal("Page 1 of 3", model.DisplayNotice);
+        Assert.False(model.PreviousPageCommand.CanExecute(null));
+        Assert.True(model.NextPageCommand.CanExecute(null));
+        var pages = new List<string> { model.AnswerText };
+        while (model.NextPageCommand.CanExecute(null))
+        {
+            model.NextPageCommand.Execute(null);
+            pages.Add(model.AnswerText);
+        }
+        Assert.Equal(3, pages.Count);
+        Assert.Equal(full, string.Concat(pages));
+        Assert.All(pages, page =>
+        {
+            Assert.InRange(page.Length, 1, 16_000);
+            Assert.False(char.IsLowSurrogate(page[0]));
+            Assert.False(char.IsHighSurrogate(page[^1]));
+        });
+        Assert.Equal("Page 3 of 3", model.DisplayNotice);
+        Assert.False(model.NextPageCommand.CanExecute(null));
+        Assert.True(model.PreviousPageCommand.CanExecute(null));
+        model.PreviousPageCommand.Execute(null);
+        Assert.Equal("Page 2 of 3", model.DisplayNotice);
+        Assert.Equal(pages[1], model.AnswerText);
+    });
+
+    [Fact]
+    public Task PagingTracksStreamingAndResetsOnReplacementAndClear() => OnDispatcherAsync(async (dispatcher, ct) =>
+    {
+        var model = new AnswerViewModel(dispatcher, Session);
+        var projection = new AnswerEventProjection();
+        var first = Fence(1);
+        projection.Activate(1, first);
+        projection.Apply(new AnswerStarted(Header(first, 0)));
+        var old = projection.Apply(new AnswerTextDelta(Header(first, 1), new string('a', 16_000) + new string('b', 8_000))).Snapshot;
+        await model.ApplyAsync(Session, old, ct);
+        model.NextPageCommand.Execute(null);
+        Assert.Equal("Page 2 of 2", model.DisplayNotice);
+        Assert.Equal(new string('b', 8_000), model.AnswerText);
+
+        var streamed = projection.Apply(new AnswerTextDelta(Header(first, 2), new string('c', 2_000))).Snapshot;
+        await model.ApplyAsync(Session, streamed, ct);
+        Assert.Equal("Page 2 of 2", model.DisplayNotice);
+        Assert.Equal(new string('b', 8_000) + new string('c', 2_000), model.AnswerText);
+        await model.ApplyAsync(Session, old, ct);
+        Assert.Equal(new string('b', 8_000) + new string('c', 2_000), model.AnswerText);
+
+        var second = Fence(2);
+        await model.ApplyAsync(Session, projection.Activate(2, second).Snapshot, ct);
+        Assert.Empty(model.AnswerText);
+        Assert.False(model.HasMultiplePages);
+        Assert.False(model.PreviousPageCommand.CanExecute(null));
+        Assert.False(model.NextPageCommand.CanExecute(null));
+        await model.ApplyAsync(Session, streamed, ct);
+        Assert.Empty(model.AnswerText);
+
+        projection.Apply(new AnswerStarted(Header(second, 0)));
+        var replacement = projection.Apply(new AnswerTextDelta(Header(second, 1), new string('d', 16_001))).Snapshot;
+        await model.ApplyAsync(Session, replacement, ct);
+        Assert.Equal("Page 1 of 2", model.DisplayNotice);
+        model.NextPageCommand.Execute(null);
+        Assert.Equal("d", model.AnswerText);
+        await model.ApplyAsync(Session, projection.Invalidate(3).Snapshot, ct);
+        Assert.Empty(model.AnswerText);
+        Assert.False(model.HasMultiplePages);
+        Assert.Equal(string.Empty, model.DisplayNotice);
+        Assert.False(model.PreviousPageCommand.CanExecute(null));
+        Assert.False(model.NextPageCommand.CanExecute(null));
+        await model.ApplyAsync(Session, replacement, ct);
+        Assert.Empty(model.AnswerText);
     });
 
     [Fact]

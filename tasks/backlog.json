@@ -5303,6 +5303,48 @@
       ]
     },
     {
+      "id": "SC-017E",
+      "phase": 2,
+      "title": "Navigate complete answers in the bounded WPF view",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-017D"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-017E.md",
+      "scope": [
+        "Add bounded, accessible page navigation to the existing reusable synthetic answer view."
+      ],
+      "acceptance": [
+        "Users can navigate the entire bounded projected answer without a displayed page exceeding 16000 UTF-16 code units or splitting a surrogate pair.",
+        "Streaming updates preserve the selected page, while Clear and replacement reset it; stale snapshots cannot restore an older answer.",
+        "Navigation is dispatcher-owned, keyboard-accessible and does not automatically request focus."
+      ],
+      "validation": [
+        "Use synthetic answer projection snapshots and a WPF STA host to test reconstruction, surrogate boundaries, streaming, replacement, Clear, stale updates and navigation controls.",
+        "Run affected Desktop tests and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Desktop/Views/Overlay/",
+        "src/Sidecue.Desktop/ViewModels/",
+        "tests/Sidecue.Desktop.Tests/"
+      ],
+      "out_of_scope": [
+        "No actual overlay composition, provider requests, authoritative lifecycle/UI publication fencing, physical focus or sharing claims. SC-017A, SC-016 and SC-017C retain original integration and verification."
+      ],
+      "prerequisites": [
+        "SC-017D answer view and WPF test host are complete. Use synthetic projection snapshots."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-017E/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-017",
       "phase": 2,
       "title": "Integrate the overlay and global commands",
@@ -5359,7 +5401,8 @@
         "SC-002",
         "SC-011",
         "SC-016",
-        "SC-017D"
+        "SC-017D",
+        "SC-017E"
       ],
       "requires_gates": [
         "G0"
@@ -5401,10 +5444,13 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/SC-017E/2026-12-05.md"
+      ],
       "blockers": [],
       "follow_ups": [
-        "Connect the SC-017D answer display to the actual synchronized lifecycle/UI publication boundary and provide access to the complete answer when its bounded preview is truncated."
+        "Connect the SC-017D/SC-017E answer display and full-answer navigation to the actual synchronized lifecycle/UI publication boundary.",
+        "Investigate recurring combined WPF test timeouts observed in SC-017D and SC-017E; identify the cause and establish a stable combined run. SC-017E suites passed separately and on retry."
       ],
       "owner": null
     },

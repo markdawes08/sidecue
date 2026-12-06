@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 
 namespace Sidecue.Desktop.Views.Overlay;
@@ -9,4 +10,6 @@ public partial class AnswerView : UserControl
     {
         InitializeComponent();
     }
+
+    private void OnPageClick(object sender, RoutedEventArgs e) => AnswerScroll.ScrollToTop();
 }
