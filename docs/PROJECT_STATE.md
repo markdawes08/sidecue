@@ -1,6 +1,6 @@
 # Current project context
 
-Updated December 5, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
+Updated December 6, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
 
 ## Next block on this PC
 
@@ -8,9 +8,11 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-017F isolates the affected answer, transcript and shell WPF tests and waits for dispatcher shutdown before reporting completion. The final combined selection passed 10 of 10 in each of three fresh processes. The prior timeout cause remains unconfirmed; SC-017A retains reliability follow-up. [Test-host evidence](evidence/SC-017F/2026-12-06.md) ? [Sequencing decision](DECISIONS.md#adr-033-local-wpf-test-host-isolation)
+
 SC-015G shares anonymous request-local source labels across transcript, provisional text and gap details, including reconnects, without treating sources as speakers. Synthetic generation tests passed 98 of 98 and application tests 224 of 224. Actual-store provenance, consent and lifecycle/send fencing remain open. [Source-label evidence](evidence/SC-015G/2026-12-05.md) ? [Sequencing decision](DECISIONS.md#adr-032-request-local-source-labels)
 
-SC-017E adds accessible page navigation through the full bounded synthetic answer while keeping each displayed page within 16,000 UTF-16 code units. The final focused WPF run passed 8 of 8 after an initial combined timeout; the cause remains unconfirmed and SC-017A tracks test reliability. The view remains unwired; SC-017A/SC-016 retain actual publication and SC-017C retains physical focus and sharing checks. [Navigation evidence](evidence/SC-017E/2026-12-05.md) ? [Sequencing decision](DECISIONS.md#adr-031-local-full-answer-navigation)
+SC-017E adds accessible page navigation through the full bounded synthetic answer while keeping each displayed page within 16,000 UTF-16 code units. The final focused WPF run passed 8 of 8 after an initial combined timeout; the cause remains unconfirmed; SC-017F mitigates test-host overlap and SC-017A retains reliability follow-up. The view remains unwired; SC-017A/SC-016 retain actual publication and SC-017C retains physical focus and sharing checks. [Navigation evidence](evidence/SC-017E/2026-12-05.md) ? [Sequencing decision](DECISIONS.md#adr-031-local-full-answer-navigation)
 
 SC-015F formats bounded gap details with request-local source labels and Clear-relative offsets. Assembly and generation counting include those details, and oversized detail fails or exhausts explicitly. Synthetic application tests passed 224 of 224 and generation tests 96 of 96. SC-015G now links labels to transcript entries; labels are not speaker identities. SC-014B retains actual-store integration, trusted source provenance and consent. [Gap formatting evidence](evidence/SC-015F/2026-12-05.md) ? [Sequencing decision](DECISIONS.md#adr-030-formatted-gap-provenance)
 

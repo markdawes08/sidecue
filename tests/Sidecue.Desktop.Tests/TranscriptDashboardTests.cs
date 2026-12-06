@@ -15,6 +15,7 @@ using Xunit;
 
 namespace Sidecue.Desktop.Tests;
 
+[Collection("Answer view WPF")]
 public sealed class TranscriptDashboardTests
 {
     private static readonly SessionId Session = new(new Guid("11111111-1111-1111-1111-111111111111"));
@@ -24,24 +25,78 @@ public sealed class TranscriptDashboardTests
     private static readonly TimelineInterval Interval = new(Position(0), Position(100_000));
 
     [Fact]
-    public async Task SyntheticPipelineUpdatesBoundTranscriptOnTheDispatcher()
+    public Task SyntheticPipelineUpdatesBoundTranscriptOnTheDispatcher() =>
+        OnDispatcherAsync(ExerciseAsync, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public async Task CallbackFailureIsPropagatedAfterDispatcherShutdown()
     {
         CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        Dispatcher? observedDispatcher = null;
+        var expected = new InvalidOperationException("Synthetic dispatcher callback failure.");
+
+        var actual = await Assert.ThrowsAsync<InvalidOperationException>(() => OnDispatcherAsync(async (dispatcher, _) =>
+        {
+            observedDispatcher = dispatcher;
+            await Task.Yield();
+            throw expected;
+        }, cancellationToken));
+
+        Assert.Same(expected, actual);
+        Assert.NotNull(observedDispatcher);
+        Assert.True(observedDispatcher.HasShutdownFinished);
+    }
+
+    private static async Task OnDispatcherAsync(Func<Dispatcher, CancellationToken, Task> test,
+        CancellationToken cancellationToken)
+    {
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
         {
-            Dispatcher dispatcher = Dispatcher.CurrentDispatcher;
-            dispatcher.BeginInvoke(async () =>
+            Dispatcher? dispatcher = null;
+            Exception? failure = null;
+            bool callbackCompleted = false;
+            void RecordFailure(Exception error) => failure = failure is null
+                ? error : new AggregateException("The WPF test failed during execution or dispatcher shutdown.", failure, error);
+            try
+            {
+                Dispatcher activeDispatcher = Dispatcher.CurrentDispatcher;
+                dispatcher = activeDispatcher;
+                activeDispatcher.BeginInvoke(async () =>
+                {
+                    try { await test(activeDispatcher, cancellationToken); }
+                    catch (Exception error) { RecordFailure(error); }
+                    finally
+                    {
+                        callbackCompleted = true;
+                        try { activeDispatcher.BeginInvokeShutdown(DispatcherPriority.ApplicationIdle); }
+                        catch (Exception error)
+                        {
+                            RecordFailure(error);
+                            try { activeDispatcher.InvokeShutdown(); }
+                            catch (Exception shutdownError) { RecordFailure(shutdownError); }
+                        }
+                    }
+                });
+                Dispatcher.Run();
+            }
+            catch (Exception error) { RecordFailure(error); }
+            finally
             {
                 try
                 {
-                    await ExerciseAsync(dispatcher, cancellationToken);
-                    completion.TrySetResult();
+                    if (dispatcher is not null && !dispatcher.HasShutdownFinished)
+                        dispatcher.InvokeShutdown();
                 }
-                catch (Exception error) { completion.TrySetException(error); }
-                finally { dispatcher.BeginInvokeShutdown(DispatcherPriority.ApplicationIdle); }
-            });
-            Dispatcher.Run();
+                catch (Exception error) { RecordFailure(error); }
+
+                if (failure is OperationCanceledException cancelled)
+                    completion.TrySetCanceled(cancelled.CancellationToken);
+                else if (failure is not null) completion.TrySetException(failure);
+                else if (!callbackCompleted)
+                    completion.TrySetException(new InvalidOperationException("The WPF test dispatcher stopped before the test completed."));
+                else completion.TrySetResult();
+            }
         }) { IsBackground = true };
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();

@@ -185,3 +185,11 @@ SC-017A retains actual overlay composition and authoritative UI publication, SC-
 SC-014B tracks the missing relationship between transcript and gap sources. SC-015G uses one anonymous per-request label map for finalized transcript, provisional text and gaps. Labels follow logical audio source IDs across reconnects, but the durable IDs and speaker identifiers are not sent. Labels may change between fitted candidates; the final candidate is counted and streamed with the same formatting.
 
 This extends the provider request format and requires its label overhead to be counted. It does not authorize transmission or require a stored-data migration. SC-014B/C and SC-016 retain trusted store provenance, consent, total transmission policy and send/stale fencing. SC-015C retains live-provider verification and all gates remain unchanged.
+
+## ADR-033: Local WPF test-host isolation
+
+**Status:** Accepted, December 6, 2026.
+
+SC-017D and SC-017E recorded intermittent combined WPF test timeouts. The observed shell and transcript test hosts can report completion before their dispatcher threads shut down, and the two classes may run concurrently. SC-017F serializes the affected answer, transcript and shell classes and waits for dispatcher shutdown. This is a targeted mitigation; neither overlap nor the timeout root cause has been proven.
+
+SC-017A retains integrated UI verification, recurrence investigation and any broader test-host work. A timed-out test may still leave a hung background STA thread. Existing production acceptance, physical focus and sharing evidence, and all gates remain unchanged.

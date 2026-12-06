@@ -5406,6 +5406,48 @@
       "owner": null
     },
     {
+      "id": "SC-017F",
+      "phase": 2,
+      "title": "Mitigate combined WPF test-host timeouts",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-017D",
+        "SC-017E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-017F.md",
+      "scope": [
+        "Mitigate recurring combined WPF test timeouts by serializing the affected test classes and waiting for their dispatcher teardown."
+      ],
+      "acceptance": [
+        "The answer, transcript and shell WPF test classes run within one nonparallel collection without changing test assertions or extending timeouts.",
+        "The shell and transcript test hosts report completion only after their dispatcher has shut down, including exception paths.",
+        "The previously failing combined test selection passes in bounded fresh-process reruns; preserve the original failure and avoid claiming a proven root cause."
+      ],
+      "validation": [
+        "Build the affected Desktop tests and run the SC-017E combined selection in three fresh test processes. Record every result, including any failure.",
+        "Run repository checks."
+      ],
+      "owned_areas": [
+        "tests/Sidecue.Desktop.Tests/"
+      ],
+      "out_of_scope": [
+        "No application behavior changes, new physical UI testing, claims of full WPF matrix stability or verified root cause. SC-017A retains integrated UI verification and follow-up on recurrence."
+      ],
+      "prerequisites": [
+        "SC-017D/E synthetic WPF tests exist and the SC-017E failed combined run is documented. Windows WPF test execution is available."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-017E/2026-12-05.md",
+        "docs/evidence/SC-017F/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-017",
       "phase": 2,
       "title": "Integrate the overlay and global commands",
@@ -5463,7 +5505,8 @@
         "SC-011",
         "SC-016",
         "SC-017D",
-        "SC-017E"
+        "SC-017E",
+        "SC-017F"
       ],
       "requires_gates": [
         "G0"
@@ -5511,7 +5554,7 @@
       "blockers": [],
       "follow_ups": [
         "Connect the SC-017D/SC-017E answer display and full-answer navigation to the actual synchronized lifecycle/UI publication boundary.",
-        "Investigate recurring combined WPF test timeouts observed in SC-017D and SC-017E; identify the cause and establish a stable combined run. SC-017E suites passed separately and on retry."
+        "Reassess WPF test reliability during overlay integration. SC-017F mitigates affected test-host overlap, but the earlier timeout cause is unconfirmed; investigate any recurrence and ensure a timed-out host cannot silently affect later checks."
       ],
       "owner": null
     },
