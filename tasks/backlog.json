@@ -4536,7 +4536,8 @@
         "SC-015D",
         "SC-015E",
         "SC-014F",
-        "SC-015F"
+        "SC-015F",
+        "SC-015G"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4578,7 +4579,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014F gap provenance and SC-015F formatting with the actual store, trusted source provenance and reviewed consent; validate detailed gaps in the production context path and relate gap source labels to transcript sources without treating them as speaker identities.",
+        "Integrate SC-014F gap provenance and SC-015F/G formatting with the actual store, trusted source provenance and reviewed consent; validate detailed gaps and source labels in the production context path.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
@@ -4680,6 +4681,7 @@
         "SC-015D",
         "SC-015E",
         "SC-015F",
+        "SC-015G",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -4979,6 +4981,64 @@
       "owner": null
     },
     {
+      "id": "SC-015G",
+      "phase": 2,
+      "title": "Link transcript and gap source labels in requests",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-015F"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Use shared request-local source labels for finalized transcript entries, provisional text and gap details in the formatted synthetic provider request."
+      ],
+      "acceptance": [
+        "Evidence and gaps from the same logical source share a label across stream epochs; different sources are distinct and labels never imply a speaker identity.",
+        "No durable source, session, timeline, event or speaker identifiers are sent; provisional text remains separately labelled.",
+        "The formatted candidate is counted and streamed identically, including label overhead, and over-budget context fails or exhausts explicitly."
+      ],
+      "validation": [
+        "Use synthetic transcript, provisional and gap fixtures for two sources and reconnects; check unmatched sources, trimming, count/stream parity, budget, cancellation and identifier privacy.",
+        "Run affected generation and application checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/",
+        "tests/Sidecue.Application.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No live provider, production composition, store integration, credential resolution, consent UI, multi-timeline recovery or lifecycle send fencing."
+      ],
+      "prerequisites": [
+        "SC-015F formatted gap provenance and counting are complete; use synthetic snapshots and transport only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-015G/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -4992,7 +5052,8 @@
         "SC-015B",
         "SC-015D",
         "SC-015E",
-        "SC-015F"
+        "SC-015F",
+        "SC-015G"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",

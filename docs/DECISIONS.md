@@ -177,3 +177,11 @@ This changes request formatting and the synchronous counter interface; implement
 SC-017A tracks access to full answers beyond the bounded SC-017D preview. SC-017E adds bounded page navigation to the reusable view using synthetic snapshots and WPF dispatcher tests. It remains a standalone prerequisite so no unfinished parent dependency or G0 verification is bypassed.
 
 SC-017A retains actual overlay composition and authoritative UI publication, SC-016 retains lifecycle/send fencing, and SC-017C retains physical focus and observer-side sharing verification. Original acceptance and gates remain unchanged. No persisted data migration is needed.
+
+## ADR-032: Request-local source labels
+
+**Status:** Accepted, December 5, 2026.
+
+SC-014B tracks the missing relationship between transcript and gap sources. SC-015G uses one anonymous per-request label map for finalized transcript, provisional text and gaps. Labels follow logical audio source IDs across reconnects, but the durable IDs and speaker identifiers are not sent. Labels may change between fitted candidates; the final candidate is counted and streamed with the same formatting.
+
+This extends the provider request format and requires its label overhead to be counted. It does not authorize transmission or require a stored-data migration. SC-014B/C and SC-016 retain trusted store provenance, consent, total transmission policy and send/stale fencing. SC-015C retains live-provider verification and all gates remain unchanged.

@@ -23,10 +23,12 @@ public sealed class OpenAiFittedContextTests
     {
         var profile = Profile();
         var original = Snapshot(Generation, 4);
-        var gap = new ContextGapEvidence(new TranscriptCommitVersion(5),
-            new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0)),
+        var oldSource = new SourceIdentity(Session, new SourceId(Id(6)), new StreamEpoch(0));
+        var recentSource = new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0));
+        var gap = new ContextGapEvidence(new TranscriptCommitVersion(5), oldSource,
             new TimelineInterval(Position(20), Position(30)), GapReason.DeviceUnavailable, TimingCertainty.Estimated, false);
-        var input = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null,
+        var input = new ContextSnapshot(original.Request, original.Generation,
+            [Entry(1), Entry(2), EntryForSource(3, recentSource), EntryForSource(4, recentSource)], null,
             [new ContextOmission(ContextOmissionReason.TranscriptGap, 2)], [gap]);
         var transport = new SyntheticTransport(CountByTranscript);
         var configured = Provider(profile, transport, supportsSchema: true);
@@ -52,6 +54,13 @@ public sealed class OpenAiFittedContextTests
         Assert.Equal(3, transport.CountCalls); // Two fitting counts, then generation's own count.
         Assert.Equal(1, transport.StreamCalls);
         byte[][] counts = transport.CountBodies;
+        using (var firstCount = JsonDocument.Parse(counts[0]))
+        using (var firstUser = UserPayload(firstCount.RootElement))
+        {
+            Assert.Equal("source-1", firstUser.RootElement.GetProperty("transcript")[0].GetProperty("source").GetString());
+            Assert.Equal("source-2", firstUser.RootElement.GetProperty("transcript")[2].GetProperty("source").GetString());
+            Assert.Equal("source-1", firstUser.RootElement.GetProperty("gap_details")[0].GetProperty("source").GetString());
+        }
         Assert.Equal(counts[1], counts[2]);
         using var counted = JsonDocument.Parse(counts[1]);
         using var streamed = JsonDocument.Parse(Assert.IsType<byte[]>(transport.StreamBody));
@@ -65,7 +74,9 @@ public sealed class OpenAiFittedContextTests
         Assert.Equal(["t-3", "t-4"], user.RootElement.GetProperty("transcript").EnumerateArray().Select(item => item.GetProperty("citation").GetString()));
         Assert.Contains(user.RootElement.GetProperty("omissions").EnumerateArray(), item =>
             item.GetProperty("reason").GetString() == "TokenBudget" && item.GetProperty("count").GetInt32() == 2);
-        Assert.Equal("source-1", user.RootElement.GetProperty("gap_details")[0].GetProperty("source").GetString());
+        Assert.All(user.RootElement.GetProperty("transcript").EnumerateArray(), item =>
+            Assert.Equal("source-1", item.GetProperty("source").GetString()));
+        Assert.Equal("source-2", user.RootElement.GetProperty("gap_details")[0].GetProperty("source").GetString());
         Assert.Equal(1, user.RootElement.GetProperty("gap_details_omitted").GetInt64());
         Assert.DoesNotContain("Synthetic transcript", fit.ToString(), StringComparison.Ordinal);
     }
@@ -94,9 +105,9 @@ public sealed class OpenAiFittedContextTests
         using var user = UserPayload(counted.RootElement);
         var details = user.RootElement.GetProperty("gap_details");
         Assert.Equal(3, details.GetArrayLength());
-        Assert.Equal("source-1", details[0].GetProperty("source").GetString());
-        Assert.Equal("source-1", details[1].GetProperty("source").GetString());
-        Assert.Equal("source-2", details[2].GetProperty("source").GetString());
+        Assert.Equal("source-2", details[0].GetProperty("source").GetString());
+        Assert.Equal("source-2", details[1].GetProperty("source").GetString());
+        Assert.Equal("source-3", details[2].GetProperty("source").GetString());
         Assert.Equal(0, details[0].GetProperty("start_offset_from_context_us").GetInt64());
         Assert.Equal(5, details[0].GetProperty("end_offset_from_context_us").GetInt64());
         Assert.Equal("QueueOverflow", details[0].GetProperty("reason").GetString());
@@ -117,6 +128,79 @@ public sealed class OpenAiFittedContextTests
         using var countUser = UserPayload(countRequest.RootElement);
         Assert.False(countUser.RootElement.TryGetProperty("gap_details", out _));
         Assert.Equal(5, countUser.RootElement.GetProperty("gap_details_omitted").GetInt64());
+    }
+
+    [Fact]
+    public void TranscriptProvisionalAndGapSourcesShareRequestLocalLabels()
+    {
+        var baseSnapshot = Snapshot(Generation, 0);
+        var sourceA = new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0));
+        var sourceAReconnected = new SourceIdentity(Session, sourceA.SourceId, new StreamEpoch(2));
+        var sourceB = new SourceIdentity(Session, new SourceId(Id(556)), new StreamEpoch(0));
+        var gapOnlySource = new SourceIdentity(Session, new SourceId(Id(557)), new StreamEpoch(0));
+        var eventA = new EventId(Id(700));
+        var eventB = new EventId(Id(701));
+        var headerA = new TranscriptEventHeader(ContractVersion.Current, sourceA, eventA, new EventSequence(1));
+        var headerB = new TranscriptEventHeader(ContractVersion.Current, sourceB, eventB, new EventSequence(2));
+        var speaker = new SpeakerKey(sourceA.SourceId, sourceA.StreamEpoch, "synthetic-private-speaker-id");
+        var finalA = new FinalSegment(headerA, new SegmentId(Id(801)), new SegmentRevision(1),
+            [new TimelineInterval(Position(1), Position(5))], TimingCertainty.Exact, "Synthetic final", speaker);
+        var amendmentB = new FinalAmendment(headerB, new SegmentId(Id(802)), new SegmentRevision(2),
+            new SegmentRevision(1), [new TimelineInterval(Position(5), Position(10))], TimingCertainty.Exact, "Synthetic amendment");
+        var provisionalHeader = new TranscriptEventHeader(ContractVersion.Current, sourceAReconnected, new EventId(Id(702)), new EventSequence(3));
+        var provisional = new PartialSegment(provisionalHeader, new SegmentId(Id(803)), new SegmentRevision(1),
+            new TimelineInterval(Position(10), Position(15)), "Synthetic provisional");
+        var transcript = new[]
+        {
+            new TranscriptContextEntry(new CitationId("t-1"), new TranscriptCommitVersion(1), finalA),
+            new TranscriptContextEntry(new CitationId("t-2"), new TranscriptCommitVersion(2), amendmentB)
+        };
+        var gaps = new[]
+        {
+            new ContextGapEvidence(new TranscriptCommitVersion(3), sourceAReconnected,
+                new TimelineInterval(Position(15), Position(20)), GapReason.DeviceUnavailable, TimingCertainty.Estimated, false),
+            new ContextGapEvidence(new TranscriptCommitVersion(4), gapOnlySource,
+                new TimelineInterval(Position(20), Position(25)), GapReason.QueueOverflow, TimingCertainty.Unknown, false)
+        };
+        var snapshot = new ContextSnapshot(baseSnapshot.Request, Generation, transcript, provisional,
+            [new ContextOmission(ContextOmissionReason.TranscriptGap, 2)], gaps);
+        var payload = OpenAiRequestFormatter.Create(snapshot, Profile(), image: null);
+        using var counted = JsonDocument.Parse(payload.CountBody);
+        using var streamed = JsonDocument.Parse(payload.StreamBody);
+        Assert.Equal(counted.RootElement.GetProperty("input").GetRawText(), streamed.RootElement.GetProperty("input").GetRawText());
+        using var user = UserPayload(counted.RootElement);
+        var entries = user.RootElement.GetProperty("transcript");
+        Assert.Equal("source-1", entries[0].GetProperty("source").GetString());
+        Assert.Equal("source-2", entries[1].GetProperty("source").GetString());
+        Assert.Equal("Synthetic provisional", user.RootElement.GetProperty("provisional").GetString());
+        Assert.Equal("source-1", user.RootElement.GetProperty("provisional_source").GetString());
+        Assert.Equal("source-1", user.RootElement.GetProperty("gap_details")[0].GetProperty("source").GetString());
+        Assert.Equal("source-3", user.RootElement.GetProperty("gap_details")[1].GetProperty("source").GetString());
+        string serialized = System.Text.Encoding.UTF8.GetString(payload.CountBody.Span);
+        foreach (var id in new[] { sourceA.SourceId.Value, sourceB.SourceId.Value, gapOnlySource.SourceId.Value,
+            Session.Value, Timeline.Value, eventA.Value, eventB.Value })
+            Assert.DoesNotContain(id.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("synthetic-private-speaker-id", serialized, StringComparison.Ordinal);
+        Assert.DoesNotContain("speaker", user.RootElement.GetProperty("transcript")[0].GetRawText(), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task SourceLabelOverheadCanExhaustTheInputBudget()
+    {
+        var snapshot = Snapshot(Generation, 1);
+        var transport = new SyntheticTransport((_, payload, _) =>
+        {
+            using var document = JsonDocument.Parse(payload.CountBody);
+            using var user = UserPayload(document.RootElement);
+            return Task.FromResult(user.RootElement.GetProperty("transcript")[0].TryGetProperty("source", out _) ? 41 : 1);
+        });
+        var configured = Provider(Profile(), transport, supportsSchema: true);
+        var result = await new AsyncFrozenContextFitter(configured.ContextCounter, maxAttempts: 1)
+            .FitAsync(snapshot, Profile(), TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.Exhausted, result.Outcome);
+        Assert.Null(result.Snapshot);
+        Assert.Equal(1, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
     }
 
     [Fact]
@@ -313,7 +397,12 @@ public sealed class OpenAiFittedContextTests
     private static Task<int> CountByTranscript(int _, OpenAiRequestPayload payload, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
-        return Task.FromResult(TranscriptCount(payload) > 2 ? 100 : 20);
+        using var request = JsonDocument.Parse(payload.CountBody);
+        using var user = UserPayload(request.RootElement);
+        var transcript = user.RootElement.GetProperty("transcript");
+        // Deterministic synthetic counter charges for every formatted source label.
+        return Task.FromResult(TranscriptCount(payload) * 10 +
+            transcript.EnumerateArray().Sum(item => item.GetProperty("source").GetString()!.Length + 1));
     }
     private static JsonDocument UserPayload(JsonElement root) => JsonDocument.Parse(
         Assert.IsType<string>(root.GetProperty("input")[0].GetProperty("content")[0].GetProperty("text").GetString()));
@@ -336,9 +425,10 @@ public sealed class OpenAiFittedContextTests
             "Synthetic question", templateVersion);
         return new ContextSnapshot(request, generation, Enumerable.Range(1, count).Select(Entry));
     }
-    private static TranscriptContextEntry Entry(int value)
+    private static TranscriptContextEntry Entry(int value) =>
+        EntryForSource(value, new SourceIdentity(Session, new SourceId(Id(6)), new StreamEpoch(0)));
+    private static TranscriptContextEntry EntryForSource(int value, SourceIdentity source)
     {
-        var source = new SourceIdentity(Session, new SourceId(Id(6)), new StreamEpoch(0));
         var header = new TranscriptEventHeader(ContractVersion.Current, source, new EventId(Id(100 + value)), new EventSequence(value));
         var interval = new TimelineInterval(Position(value * 10), Position(value * 10 + 5));
         var final = new FinalSegment(header, new SegmentId(Id(200 + value)), new SegmentRevision(1), [interval], TimingCertainty.Exact, "Synthetic transcript");

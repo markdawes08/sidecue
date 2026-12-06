@@ -69,9 +69,23 @@ internal static class OpenAiRequestFormatter
             out string? actionInstruction) || actionInstruction is null)
             throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
 
+        // Source labels identify only logical audio sources within this formatted
+        // candidate. They do not identify speakers or expose durable source IDs.
+        var sourceLabels = new Dictionary<SourceId, string>();
+        string LabelFor(SourceId source)
+        {
+            if (!sourceLabels.TryGetValue(source, out string? label))
+            {
+                label = "source-" + (sourceLabels.Count + 1).ToString(CultureInfo.InvariantCulture);
+                sourceLabels.Add(source, label);
+            }
+            return label;
+        }
+
         var evidence = snapshot.Transcript.Select(entry => new
         {
             citation = entry.CitationId.Value,
+            source = LabelFor(entry.FinalEvent.Header.Source.SourceId),
             text = entry.FinalEvent switch
             {
                 FinalSegment final => final.Text,
@@ -79,8 +93,8 @@ internal static class OpenAiRequestFormatter
                 _ => throw new InvalidOperationException("Unsupported transcript evidence.")
             }
         }).ToArray();
-        // Keep the existing input fields and null values intact. Gap provenance is
-        // request-local: neither durable identifiers nor pre-Clear offsets are sent.
+        // Keep provisional content separate from finalized evidence. Neither durable
+        // identifiers nor pre-Clear offsets are sent.
         var untrustedInput = new Dictionary<string, object?>
         {
             ["action"] = snapshot.Request.Action.ToString(),
@@ -95,19 +109,16 @@ internal static class OpenAiRequestFormatter
             }).ToArray()
         };
 
+        if (snapshot.Provisional is { } provisional)
+            untrustedInput["provisional_source"] = LabelFor(provisional.Header.Source.SourceId);
+
         if (!snapshot.Gaps.IsEmpty)
         {
-            var sourceLabels = new Dictionary<SourceId, string>();
             untrustedInput["gap_details"] = snapshot.Gaps.Select(gap =>
             {
-                if (!sourceLabels.TryGetValue(gap.Source.SourceId, out string? label))
-                {
-                    label = "source-" + (sourceLabels.Count + 1).ToString(CultureInfo.InvariantCulture);
-                    sourceLabels.Add(gap.Source.SourceId, label);
-                }
                 return new
                 {
-                    source = label,
+                    source = LabelFor(gap.Source.SourceId),
                     start_offset_from_context_us = gap.Interval.Start.Offset.Value - snapshot.Request.ContextStart.Offset.Value,
                     end_offset_from_context_us = gap.Interval.End.Offset.Value - snapshot.Request.ContextStart.Offset.Value,
                     reason = gap.Reason.ToString(),
