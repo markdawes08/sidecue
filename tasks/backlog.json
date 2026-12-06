@@ -4287,6 +4287,7 @@
         "SC-014A",
         "SC-014D",
         "SC-014E",
+        "SC-014F",
         "SC-014B",
         "SC-014C"
       ],
@@ -4461,6 +4462,64 @@
       "owner": null
     },
     {
+      "id": "SC-014F",
+      "phase": 2,
+      "title": "Preserve bounded local transcript-gap provenance",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014D",
+        "SC-014E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Preserve bounded source, time, reason and certainty provenance for known transcript gaps in frozen synthetic context and through fitting."
+      ],
+      "acceptance": [
+        "Gap details honor the exact commit cutoff and Clear boundary, including clipped overlapping intervals and point gaps, without mutating durable history.",
+        "Retain at most 256 most recently committed gap details and report the full gap count and number lacking details; validate identity, timeline and bounds.",
+        "Fitting retains the local provenance without changing provider payloads or existing counting behavior."
+      ],
+      "validation": [
+        "Run synthetic context, fitter and core checks covering boundary, identity, truncation, immutable snapshots and fitted candidates."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Core/Contracts/",
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Core.Tests/",
+        "tests/Sidecue.Application.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No live provider, provider-facing detailed gap formatting, actual-store connection, multi-timeline recovery or UI. SC-014B/C retain integration, consent and original acceptance."
+      ],
+      "prerequisites": [
+        "SC-014D assembler and SC-014E fitter are complete; use synthetic frozen data only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014F/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4475,7 +4534,8 @@
         "SC-014D",
         "SC-014E",
         "SC-015D",
-        "SC-015E"
+        "SC-015E",
+        "SC-014F"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4517,7 +4577,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Preserve source, time and reason provenance for known transcript gaps. SC-014D reports their count as an omission.",
+        "Integrate SC-014F local gap provenance with the actual store and decide safe, budgeted provider-facing formatting; the formatter currently sends only the total gap count.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],

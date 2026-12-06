@@ -65,6 +65,32 @@ public sealed class AsyncFrozenContextFitterTests
     }
 
     [Fact]
+    public async Task TrimmedCandidatesRetainLocalGapDetailsAndCountOnlySnapshotsRemainCompatible()
+    {
+        var old = Snapshot([Entry(1, 100), Entry(2, 200), Entry(3, 300), Entry(4, 400)], 40,
+            omissions: [new(ContextOmissionReason.TranscriptGap, 3)]);
+        var gap = new ContextGapEvidence(new TranscriptCommitVersion(5), Source, Interval(30, 40),
+            GapReason.DeviceUnavailable, TimingCertainty.Estimated, false);
+        var input = new ContextSnapshot(old.Request, old.Generation, old.Transcript, old.Provisional, old.Omissions, [gap]);
+        var seen = new List<ContextSnapshot>();
+        var counter = new Counter((snapshot, _, _) =>
+        {
+            seen.Add(snapshot);
+            return Task.FromResult(snapshot.Transcript.Length * 20);
+        });
+        var result = await new AsyncFrozenContextFitter(counter).FitAsync(input, Profile(), TestContext.Current.CancellationToken);
+
+        var fitted = Assert.IsType<ContextSnapshot>(result.Snapshot);
+        Assert.Equal(ContextFitOutcome.Fitted, result.Outcome);
+        Assert.True(seen.Count > 1);
+        Assert.All(seen, item => Assert.Equal(gap, Assert.Single(item.Gaps)));
+        Assert.Equal(gap, Assert.Single(fitted.Gaps));
+        Assert.Equal(2, fitted.GapDetailsOmitted);
+        Assert.Empty(old.Gaps);
+        Assert.Equal(3, old.GapDetailsOmitted);
+    }
+
+    [Fact]
     public async Task ProvisionalRemovalIsReportedAndCountIncludesOmissionOverhead()
     {
         var input = Snapshot([Entry(1, 100)], budget: 40, provisional: Partial(200),

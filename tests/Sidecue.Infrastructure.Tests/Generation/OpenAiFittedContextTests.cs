@@ -62,6 +62,25 @@ public sealed class OpenAiFittedContextTests
     }
 
     [Fact]
+    public void LocalGapDetailsDoNotChangeProviderCountOrStreamPayloads()
+    {
+        var original = Snapshot(Generation, 1);
+        var omissions = new[] { new ContextOmission(ContextOmissionReason.TranscriptGap, 2) };
+        var countOnly = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null, omissions);
+        var source = new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(3));
+        var gap = new ContextGapEvidence(new TranscriptCommitVersion(2), source,
+            new TimelineInterval(Position(20), Position(30)), GapReason.DeviceUnavailable, TimingCertainty.Estimated, false);
+        var withDetails = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null, omissions, [gap]);
+
+        var without = OpenAiRequestFormatter.Create(countOnly, Profile(), image: null);
+        var with = OpenAiRequestFormatter.Create(withDetails, Profile(), image: null);
+
+        Assert.Equal(without.CountBody.ToArray(), with.CountBody.ToArray());
+        Assert.Equal(without.StreamBody.ToArray(), with.StreamBody.ToArray());
+        Assert.DoesNotContain(source.SourceId.Value.ToString(), System.Text.Encoding.UTF8.GetString(with.CountBody.Span), StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task DisabledOrMismatchedConfigurationCannotUseTransport()
     {
         var transport = new SyntheticTransport((_, _, _) => Task.FromResult(1));

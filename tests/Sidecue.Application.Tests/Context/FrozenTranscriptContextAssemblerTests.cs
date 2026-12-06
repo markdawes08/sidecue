@@ -71,7 +71,44 @@ public sealed class FrozenTranscriptContextAssemblerTests
 
         Assert.Empty(context.Transcript);
         Assert.Equal(2, Omitted(context, ContextOmissionReason.TranscriptGap));
+        Assert.Equal(0, context.GapDetailsOmitted);
+        Assert.Equal(2, context.Gaps.Length);
+        var clipped = context.Gaps[0];
+        Assert.Equal(1, clipped.CommitVersion.Value);
+        Assert.Equal(Microphone, clipped.Source);
+        Assert.Equal(10, clipped.Interval.Start.Offset.Value);
+        Assert.Equal(15, clipped.Interval.End.Offset.Value);
+        Assert.Equal(GapReason.QueueOverflow, clipped.Reason);
+        Assert.Equal(TimingCertainty.Unknown, clipped.Certainty);
+        Assert.True(clipped.IsStartClipped);
+        var point = context.Gaps[1];
+        Assert.Equal(Playback, point.Source);
+        Assert.Equal(GapReason.DeviceUnavailable, point.Reason);
+        Assert.Equal(10, point.Interval.Start.Offset.Value);
+        Assert.Equal(10, point.Interval.End.Offset.Value);
+        Assert.False(point.IsStartClipped);
+        Assert.Equal(5, spanning.Interval.Start.Offset.Value);
         Assert.Equal(3, frozen.Entries.Length);
+    }
+
+    [Fact]
+    public async Task GapDetailsAreBoundedWithoutLosingTheTotalCount()
+    {
+        var entries = Enumerable.Range(1, 260).Select(number => Entry(number,
+            new TranscriptGap(Header(number % 2 == 0 ? Playback : Microphone, number),
+                Interval(number, number + 1), GapReason.TransportDisconnected, TimingCertainty.Estimated))).ToArray();
+        var frozen = Snapshot(entries);
+        var assembler = new FrozenTranscriptContextAssembler(frozen, Profile(), new NonAdditiveCounter());
+
+        var result = await assembler.BuildAsync(Request(cutoff: 260), CancellationToken.None);
+
+        Assert.Equal(260, Omitted(result, ContextOmissionReason.TranscriptGap));
+        Assert.Equal(256, result.Gaps.Length);
+        Assert.Equal(4, result.GapDetailsOmitted);
+        Assert.Equal(5, result.Gaps[0].CommitVersion.Value);
+        Assert.Equal(260, result.Gaps[^1].CommitVersion.Value);
+        Assert.All(result.Gaps, gap => Assert.Equal(TimingCertainty.Estimated, gap.Certainty));
+        Assert.Equal(entries, frozen.Entries);
     }
 
     [Fact]

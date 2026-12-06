@@ -148,14 +148,52 @@ public sealed record ContextOmission
     public int Count { get; }
 }
 
+/// <summary>Local provenance for a committed transcript gap within the request boundary.</summary>
+/// <remarks>The interval is clipped at Clear when necessary. This is metadata, not transcript text.</remarks>
+public sealed record ContextGapEvidence
+{
+    public ContextGapEvidence(TranscriptCommitVersion commitVersion, SourceIdentity source,
+        TimelineInterval interval, GapReason reason, TimingCertainty certainty, bool isStartClipped)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(commitVersion.Value, nameof(commitVersion));
+        ArgumentNullException.ThrowIfNull(source);
+        ArgumentNullException.ThrowIfNull(interval);
+        EventGuard.Defined(reason, nameof(reason));
+        EventGuard.Defined(certainty, nameof(certainty));
+        CommitVersion = commitVersion;
+        Source = source;
+        Interval = interval;
+        Reason = reason;
+        Certainty = certainty;
+        IsStartClipped = isStartClipped;
+    }
+
+    public TranscriptCommitVersion CommitVersion { get; }
+    public SourceIdentity Source { get; }
+    public TimelineInterval Interval { get; }
+    public GapReason Reason { get; }
+    public TimingCertainty Certainty { get; }
+    public bool IsStartClipped { get; }
+    public override string ToString() => nameof(ContextGapEvidence);
+}
+
 /// <summary>Frozen transcript context at exactly the requested commit cutoff.</summary>
 /// <remarks>The assembler must verify durable revisions, clear boundaries and model budgets.
 /// Construction validates consistency, not database provenance or tokenization.</remarks>
 public sealed record ContextSnapshot
 {
+    public const int MaximumGapDetails = 256;
+
     public ContextSnapshot(AssistRequest request, GenerationConfiguration generation,
         IEnumerable<TranscriptContextEntry> transcript, PartialSegment? provisional = null,
         IEnumerable<ContextOmission>? omissions = null)
+        : this(request, generation, transcript, provisional, omissions, [])
+    {
+    }
+
+    public ContextSnapshot(AssistRequest request, GenerationConfiguration generation,
+        IEnumerable<TranscriptContextEntry> transcript, PartialSegment? provisional,
+        IEnumerable<ContextOmission>? omissions, IEnumerable<ContextGapEvidence> gaps)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(generation);
@@ -188,11 +226,45 @@ public sealed record ContextSnapshot
         var omitted = omissions?.ToImmutableArray() ?? [];
         foreach (var omission in omitted) { ArgumentNullException.ThrowIfNull(omission); }
 
+        ArgumentNullException.ThrowIfNull(gaps);
+        // Do not materialize an arbitrary enumerable before enforcing the cap.
+        var gapDetails = gaps.Take(MaximumGapDetails + 1).ToImmutableArray();
+        if (gapDetails.Length > MaximumGapDetails)
+        {
+            throw new ArgumentException("The snapshot exceeds the gap detail limit.", nameof(gaps));
+        }
+        var commitVersions = entries.Select(entry => entry.CommitVersion).ToHashSet();
+        foreach (ContextGapEvidence gap in gapDetails)
+        {
+            ArgumentNullException.ThrowIfNull(gap);
+            if (gap.CommitVersion.Value > request.TranscriptCutoff.Value || !commitVersions.Add(gap.CommitVersion))
+            {
+                throw new ArgumentException("Gap commit versions must be unique and within the requested cutoff.", nameof(gaps));
+            }
+            ValidateEvidence(request, gap.Source, [gap.Interval]);
+            if (gap.IsStartClipped && gap.Interval.Start != request.ContextStart)
+            {
+                throw new ArgumentException("A clipped gap must start at the context boundary.", nameof(gaps));
+            }
+        }
+        long gapCount = 0;
+        foreach (ContextOmission omission in omitted)
+        {
+            if (omission.Reason == ContextOmissionReason.TranscriptGap)
+                gapCount = checked(gapCount + omission.Count);
+        }
+        if (gapCount < gapDetails.Length)
+        {
+            throw new ArgumentException("Gap details cannot exceed the reported gap count.", nameof(gaps));
+        }
+
         Request = request;
         Generation = generation;
         Transcript = entries;
         Provisional = provisional;
         Omissions = omitted;
+        Gaps = gapDetails;
+        GapDetailsOmitted = gapCount - gapDetails.Length;
     }
 
     public AssistRequest Request { get; }
@@ -200,6 +272,10 @@ public sealed record ContextSnapshot
     public ImmutableArray<TranscriptContextEntry> Transcript { get; }
     public PartialSegment? Provisional { get; }
     public ImmutableArray<ContextOmission> Omissions { get; }
+    /// <summary>Bounded local gap provenance; provider requests may contain only the aggregate count.</summary>
+    public ImmutableArray<ContextGapEvidence> Gaps { get; }
+    /// <summary>Number of known gaps for which detailed local provenance is not retained.</summary>
+    public long GapDetailsOmitted { get; }
     public ContractVersion Version => Request.Version;
     public AnswerFence Fence => Request.Fence;
     public TranscriptCommitVersion TranscriptVersion => Request.TranscriptCutoff;

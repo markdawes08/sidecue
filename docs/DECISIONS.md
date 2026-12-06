@@ -153,3 +153,11 @@ The pinned comparison revisions and official references are in [Architecture_v0.
 SC-015D exposed a known integration gap: the frozen-context fitter reduces all counter failures to a generic outcome even though its configured OpenAI counter classifies provider failures. SC-015E closes that local contract gap with synthetic checks and content-free, provider-independent categories. The existing follow-up on SC-014B continues to own user-facing handling.
 
 This does not authorize remote transmission or change parent acceptance, external verification or gates. SC-014B/C and SC-016 retain consent, trusted profile provenance, bounded total transmission and cost, admission and stale-result fencing. SC-015C retains its separately enabled live-provider verification. Existing callers adapt to the new structured category; no persisted data migration is required.
+
+## ADR-029: Local gap provenance
+
+**Status:** Accepted, December 5, 2026.
+
+SC-014B tracks missing source, time and reason provenance for known transcript gaps. SC-014F preserves bounded details locally in synthetic frozen and fitted snapshots while retaining the existing total count. It clips gaps at the Clear boundary and explicitly reports details omitted by its cap. This extends immutable context contracts and requires consumers to rebuild; no persisted data migration is needed.
+
+Provider requests remain unchanged and receive only the gap count. SC-014B retains actual-store integration and safe, budgeted provider-facing gap formatting. SC-014B/C and SC-016 retain trusted provenance, consent and lifecycle fencing. Original acceptance, verification and gates are unchanged.

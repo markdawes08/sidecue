@@ -78,6 +78,9 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
         // revision must not reappear when its latest amendment crosses the boundary.
         var latest = new Dictionary<(SourceIdentity Source, SegmentId Segment), CommittedTranscriptEntry>();
         int knownGaps = 0;
+        // SessionSnapshot is ordered by commit version. Keep only its most recently
+        // committed eligible gaps; the omission count still accounts for every gap.
+        var gapDetails = new Queue<ContextGapEvidence>(ContextSnapshot.MaximumGapDetails);
         foreach (CommittedTranscriptEntry entry in transcript.Entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -88,7 +91,16 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
                 if (gap.Interval.End.Offset.Value > request.ContextStart.Offset.Value ||
                     (gap.Interval.Start.Offset.Value == request.ContextStart.Offset.Value &&
                      gap.Interval.End.Offset.Value == request.ContextStart.Offset.Value))
-                    knownGaps++;
+                {
+                    checked { knownGaps++; }
+                    bool clipped = gap.Interval.Start.Offset.Value < request.ContextStart.Offset.Value;
+                    var scopedInterval = clipped
+                        ? new TimelineInterval(request.ContextStart, gap.Interval.End)
+                        : gap.Interval;
+                    if (gapDetails.Count == ContextSnapshot.MaximumGapDetails) gapDetails.Dequeue();
+                    gapDetails.Enqueue(new ContextGapEvidence(entry.CommitVersion, gap.Header.Source,
+                        scopedInterval, gap.Reason, gap.Certainty, clipped));
+                }
                 continue;
             }
             var key = entry.Write.Event switch
@@ -227,7 +239,7 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
             throw new InvalidOperationException("No candidate produced by bounded context selection fits the input budget.");
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new ContextSnapshot(request, settings.Generation, selected, selectedProvisional, omissions);
+        return new ContextSnapshot(request, settings.Generation, selected, selectedProvisional, omissions, gapDetails);
 
         List<ContextOmission> CreateOmissions()
         {

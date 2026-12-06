@@ -154,7 +154,7 @@ public sealed class AsyncFrozenContextFitter
         if (omittedProvisional) Add(ContextOmissionReason.ProvisionalExcluded, 1);
         var omissions = order.Select(reason => new ContextOmission(reason, counts[reason]));
         return new ContextSnapshot(original.Request, original.Generation, entries,
-            retainProvisional ? original.Provisional : null, omissions);
+            retainProvisional ? original.Provisional : null, omissions, original.Gaps);
 
         void Add(ContextOmissionReason reason, int amount)
         {
