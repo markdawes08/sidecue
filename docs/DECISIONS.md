@@ -227,3 +227,11 @@ Valid larger sessions will fail explicitly until SC-014B implements paged or str
 SC-014I rejects an entire oversized prefix, so SC-014J adds a separately bounded page read as a foundation for long-session context selection. A page has its own consistent transaction and preserves commit order through a fixed cutoff. A full page ends before an over-budget entry; an entry too large to fit alone fails explicitly. The existing all-or-nothing reader remains unchanged.
 
 Separate page reads do not establish one consistent database snapshot for a traversal, including concurrent deletion or recovery. SC-014B must establish traversal consistency, resolve amendments and Clear boundaries, account for omissions and integrate production lifecycle and capacity handling before claiming long-meeting acceptance. No gate, clean-Windows evidence or original acceptance is changed.
+
+## ADR-038: Bounded encrypted read snapshots
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014J pages use separate transactions, which cannot alone prove a consistent traversal. SC-014K adds a separately keyed read connection and a single transaction for each admitted page snapshot, keeping it off the serialized transcript writer. SQLite [documents WAL read snapshots and checkpoint interaction](https://www.sqlite.org/wal.html#concurrency); readers can retain WAL pages, so snapshot admission and lifetime must be bounded and cleanup automatic. A deferred transaction only acquires its read view on first access, as described in the [transaction documentation](https://www.sqlite.org/lang_transaction.html).
+
+The deadline prevents further use and initiates cleanup, but a native database operation already in progress may delay disposal; it is not a hard upper bound on I/O or WAL size. This primitive is not wired into context assembly. SC-014B retains traversal integration, selection, amendments, Clear, omission accounting, lifecycle authority and original long-meeting acceptance. Clean-Windows evidence and all gates remain unchanged.

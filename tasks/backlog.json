@@ -4292,6 +4292,7 @@
         "SC-014H",
         "SC-014I",
         "SC-014J",
+        "SC-014K",
         "SC-014B",
         "SC-014C"
       ],
@@ -4768,6 +4769,65 @@
       "owner": null
     },
     {
+      "id": "SC-014K",
+      "phase": 2,
+      "title": "Read transcript pages from one bounded encrypted snapshot",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014J"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Add a time-limited, separately connected encrypted read snapshot for consistent transcript page traversal."
+      ],
+      "acceptance": [
+        "Pages from one snapshot share a fixed session, cutoff and SQLite read transaction; later writes do not change its pages and do not block the serialized transcript writer.",
+        "Bound admitted snapshots and set a finite usage deadline; automatically initiate transaction and connection cleanup after expiration, cancellation or disposal, including abandoned readers. Native calls may delay cleanup. Never reopen or silently mix a new snapshot after expiration.",
+        "Preserve SC-014J byte and entry limits, missing/future semantics, identity, cancellation and encrypted-store protections; never expose incomplete results as a full snapshot."
+      ],
+      "validation": [
+        "Use synthetic disposable encrypted databases to test consistent pages across concurrent writes, writer progress, bounded admission, expiration and abandoned-reader cleanup, disposal/cancellation, cutoff and page capacity. Run focused affected store tests."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Abstractions/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No context selection, production composition, provider, UI, lifecycle fencing or long-meeting acceptance."
+      ],
+      "prerequisites": [
+        "SC-014J complete and reviewed local SQLCipher binary available. Use synthetic fixtures."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014K/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4789,7 +4849,8 @@
         "SC-014G",
         "SC-014H",
         "SC-014I",
-        "SC-014J"
+        "SC-014J",
+        "SC-014K"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4831,7 +4892,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Establish a consistent cross-page database view when traversing SC-014J pages, then implement paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Integrate SC-014K consistent snapshots into paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],

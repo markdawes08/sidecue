@@ -241,14 +241,35 @@ internal static class TranscriptJournal
         {
             ct.ThrowIfCancellationRequested();
             using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+            if (!PageSnapshotAvailable(transaction, session, cutoff, ct))
+            {
+                transaction.Commit();
+                return null;
+            }
+            TranscriptJournalPage result = ReadPage(transaction, session, cutoff, after, limits, ct);
+            transaction.Commit();
+            return result;
+        }
+        catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
+        {
+            throw CorruptHistory();
+        }
+    }
+
+    // This first SELECT establishes the deferred read transaction's snapshot.
+    internal static bool PageSnapshotAvailable(SqliteTransaction transaction, SessionId session,
+        TranscriptCommitVersion cutoff, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
             using SqliteCommand version = Command(transaction, "SELECT transcript_version FROM sessions WHERE id = $session;");
             version.Parameters.AddWithValue("$session", Bytes(session.Value));
             object? versionValue = version.ExecuteScalar();
             ct.ThrowIfCancellationRequested();
             if (versionValue is null)
             {
-                transaction.Commit();
-                return null;
+                return false;
             }
             if (versionValue is not long committed || committed < 0) throw CorruptHistory();
 
@@ -269,10 +290,23 @@ internal static class TranscriptJournal
             ct.ThrowIfCancellationRequested();
             if (cutoff.Value > committed)
             {
-                transaction.Commit();
-                return null;
+                return false;
             }
 
+            return true;
+        }
+        catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
+        {
+            throw CorruptHistory();
+        }
+    }
+
+    internal static TranscriptJournalPage ReadPage(SqliteTransaction transaction, SessionId session,
+        TranscriptCommitVersion cutoff, TranscriptCommitVersion after, TranscriptCutoffReadLimits limits, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
             long end = after.Value;
             int measuredEntries = 0;
             long encodedBytes = 0;
@@ -333,9 +367,7 @@ internal static class TranscriptJournal
             }
             ct.ThrowIfCancellationRequested();
             if (entries.Count != measuredEntries) throw CorruptHistory();
-            var result = new TranscriptJournalPage(session, cutoff, after, entries.MoveToImmutable());
-            transaction.Commit();
-            return result;
+            return new TranscriptJournalPage(session, cutoff, after, entries.MoveToImmutable());
         }
         catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
         {

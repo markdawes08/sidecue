@@ -8,16 +8,23 @@ using Sidecue.Infrastructure.Profiles;
 namespace Sidecue.Infrastructure.Persistence;
 
 /// <summary>Serializes durable transcript and profile operations on a bounded background worker.</summary>
-public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, ITranscriptPageReader, IAssistanceProfileStore, IAsyncDisposable
+public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, ITranscriptPageReader, ITranscriptSnapshotReader, IAssistanceProfileStore, IAsyncDisposable
 {
     private const int PendingCapacity = 32;
     private readonly Channel<WorkItem> queue = Channel.CreateBounded<WorkItem>(
         new BoundedChannelOptions(PendingCapacity) { SingleReader = true, FullMode = BoundedChannelFullMode.Wait });
     private readonly Task worker;
+    private readonly EncryptedDatabaseStore database;
+    private readonly object snapshotLock = new();
+    private TaskCompletionSource? snapshotSettled;
+    private SqliteTranscriptReadSnapshot? activeSnapshot;
     private int disposed;
 
-    private SqliteSessionStore(SqliteConnection connection) =>
+    private SqliteSessionStore(SqliteConnection connection, EncryptedDatabaseStore database)
+    {
+        this.database = database;
         worker = Task.Run(() => DrainAsync(connection));
+    }
 
     /// <summary>Opens the encrypted store and applies pending migrations on a background thread.</summary>
     /// <remarks>Session, timeline and stream identities must be registered before transcript writes.</remarks>
@@ -32,7 +39,7 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
                 ? database.CreateNewTranscriptStore(appVersion, cancellationToken)
                 : database.OpenExistingTranscriptStore(appVersion, cancellationToken);
             connection.DefaultTimeout = 5;
-            return new SqliteSessionStore(connection);
+            return new SqliteSessionStore(connection, database);
         }, cancellationToken);
     }
 
@@ -69,6 +76,100 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
         if (after.Value > cutoff.Value) throw new ArgumentOutOfRangeException(nameof(after));
         ArgumentNullException.ThrowIfNull(limits);
         return Enqueue(connection => TranscriptJournal.ReadPage(connection, session, cutoff, after, limits, cancellationToken), cancellationToken);
+    }
+
+    /// <summary>Opens a bounded read view without occupying the serialized writer.</summary>
+    /// <remarks>The lifetime token ends the view even after this method returns. Cleanup waits
+    /// for native calls already in progress; a deadline is not a hard native execution bound.</remarks>
+    public Task<ITranscriptReadSnapshot?> OpenTranscriptSnapshotAsync(SessionId session,
+        TranscriptCommitVersion cutoff, TimeSpan lifetime, CancellationToken cancellationToken)
+    {
+        if (session.Value == Guid.Empty) throw new ArgumentException("A session identity is required.", nameof(session));
+        if (lifetime < TimeSpan.FromMilliseconds(50) || lifetime > TimeSpan.FromSeconds(30))
+            throw new ArgumentOutOfRangeException(nameof(lifetime));
+        cancellationToken.ThrowIfCancellationRequested();
+        TaskCompletionSource admission;
+        lock (snapshotLock)
+        {
+            ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+            if (snapshotSettled is not null) throw new InvalidOperationException("A transcript snapshot is already open.");
+            admission = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            snapshotSettled = admission;
+        }
+        return Task.Run<ITranscriptReadSnapshot?>(() =>
+        {
+            SqliteConnection? connection = null;
+            SqliteTransaction? transaction = null;
+            bool transferred = false;
+            bool cleaned = false;
+            void CloseFailedOpen()
+            {
+                if (cleaned) return;
+                cleaned = true;
+                Exception? failure = null;
+                try { transaction?.Dispose(); }
+                catch (Exception) { failure = new EncryptedDatabaseException("The encrypted snapshot could not be closed. Recovery is required."); }
+                try { connection?.Dispose(); }
+                catch (Exception) { failure ??= new EncryptedDatabaseException("The encrypted snapshot could not be closed. Recovery is required."); }
+                ReleaseSnapshot(admission, failure);
+                if (failure is not null) throw failure;
+            }
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                // The writer has already validated/migrated this database. Reopening uses the
+                // same protected key but intentionally does not acquire a migration write lock.
+                connection = database.OpenExisting();
+                connection.DefaultTimeout = 5;
+                using (SqliteCommand readOnly = connection.CreateCommand())
+                {
+                    readOnly.CommandText = "PRAGMA query_only=ON;";
+                    readOnly.ExecuteNonQuery();
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                transaction = connection.BeginTransaction(deferred: true);
+                if (!TranscriptJournal.PageSnapshotAvailable(transaction, session, cutoff, cancellationToken))
+                {
+                    CloseFailedOpen();
+                    return null;
+                }
+                cancellationToken.ThrowIfCancellationRequested();
+                lock (snapshotLock)
+                {
+                    ObjectDisposedException.ThrowIf(Volatile.Read(ref disposed) != 0, this);
+                    var snapshot = new SqliteTranscriptReadSnapshot(connection, transaction, session, cutoff,
+                        lifetime, failure => ReleaseSnapshot(admission, failure), cancellationToken);
+                    activeSnapshot = snapshot;
+                    transferred = true;
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        snapshot.RequestClose();
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+                    return snapshot;
+                }
+            }
+            catch
+            {
+                if (!transferred) CloseFailedOpen();
+                throw;
+            }
+        }, CancellationToken.None);
+    }
+
+    private void ReleaseSnapshot(TaskCompletionSource admission, Exception? failure = null)
+    {
+        lock (snapshotLock)
+        {
+            if (ReferenceEquals(snapshotSettled, admission))
+            {
+                // A failed close may still pin resources. Keep admission poisoned until recovery.
+                if (failure is null) snapshotSettled = null;
+                activeSnapshot = null;
+            }
+        }
+        if (failure is null) admission.TrySetResult();
+        else admission.TrySetException(failure);
     }
 
     public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
@@ -144,11 +245,14 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
 
     public ValueTask DisposeAsync()
     {
-        if (Interlocked.Exchange(ref disposed, 1) == 0)
+        Task? snapshotCompletion;
+        lock (snapshotLock)
         {
-            queue.Writer.TryComplete();
+            if (Interlocked.Exchange(ref disposed, 1) == 0) queue.Writer.TryComplete();
+            activeSnapshot?.RequestClose();
+            snapshotCompletion = snapshotSettled?.Task;
         }
-        return new ValueTask(worker);
+        return new ValueTask(snapshotCompletion is null ? worker : Task.WhenAll(worker, snapshotCompletion));
     }
 
     private abstract class WorkItem
