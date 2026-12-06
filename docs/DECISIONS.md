@@ -243,3 +243,11 @@ The deadline prevents further use and initiates cleanup, but a native database o
 SC-014K makes a consistent paged read possible, but the existing context assembler requires the complete committed prefix in memory. SC-014L reduces one snapshot into the latest scoped revisions and bounded gap provenance while retaining original commit IDs, exact cutoff and Clear boundary. Its reduced result is a separate type; it must never be presented as a full `SessionSnapshot`. Latest revisions are resolved before Clear filtering so an older revision cannot reappear.
 
 The reducer bounds retained segments and variable-sized text and speaker/timing metadata, and fails explicitly when capacity is exceeded. A single bounded page coexists with the projection; total scanned input, exact heap, SQLite native memory and execution time are not bounded by those retained-input limits. Amendment-heavy histories may exceed 4,096 commits while still fitting, but valid histories with too many distinct or large retained segments still fail. SC-014B retains assembly integration, lifecycle fencing, consent and general long-meeting acceptance; all gates remain unchanged.
+
+## ADR-040: Local context assembly from reduced pages
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014L provides bounded reduced evidence but cannot itself produce a request context. SC-014M connects that input and a pinned profile to the same transcript-only selection and synthetic counting logic used by the full-history path. The reduced input remains distinct from a complete `SessionSnapshot`; the exact session, cutoff and Clear boundary are checked. The snapshot is released before counting.
+
+This local path does not authorize sending data, establish production lifecycle or stale-result fencing, or prove general long-meeting support. Its synchronous counter can be invoked repeatedly and must not be used as a remotely transmitting counter without the consent, cost and admission controls retained by SC-014B/C and SC-016. SC-014L retained-input caps, snapshot deadline and external phase gates remain intact.

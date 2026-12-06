@@ -31,7 +31,8 @@ public interface ITranscriptContextTokenCounter
 /// </remarks>
 public sealed class FrozenTranscriptContextAssembler : IContextAssembler
 {
-    private readonly SessionSnapshot transcript;
+    private readonly SessionSnapshot? transcript;
+    private readonly ReducedTranscriptInput? reduced;
     private readonly AssistanceProfileVersion profile;
     private readonly ITranscriptContextTokenCounter counter;
     private readonly PartialSegment? provisional;
@@ -41,6 +42,17 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
         ITranscriptContextTokenCounter counter, PartialSegment? provisional = null, bool includeProvisional = false)
     {
         this.transcript = transcript ?? throw new ArgumentNullException(nameof(transcript));
+        this.profile = profile ?? throw new ArgumentNullException(nameof(profile));
+        this.counter = counter ?? throw new ArgumentNullException(nameof(counter));
+        this.provisional = provisional;
+        this.includeProvisional = includeProvisional;
+    }
+
+    /// <summary>Uses a bounded reduced input without treating it as full transcript history.</summary>
+    public FrozenTranscriptContextAssembler(ReducedTranscriptInput transcript, AssistanceProfileVersion profile,
+        ITranscriptContextTokenCounter counter, PartialSegment? provisional = null, bool includeProvisional = false)
+    {
+        reduced = transcript ?? throw new ArgumentNullException(nameof(transcript));
         this.profile = profile ?? throw new ArgumentNullException(nameof(profile));
         this.counter = counter ?? throw new ArgumentNullException(nameof(counter));
         this.provisional = provisional;
@@ -57,9 +69,12 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        if (request.Fence.SessionId != transcript.SessionId ||
-            request.TranscriptCutoff != transcript.CommitVersion)
+        if (transcript is not null && (request.Fence.SessionId != transcript.SessionId ||
+            request.TranscriptCutoff != transcript.CommitVersion))
             throw new ArgumentException("The frozen transcript must match the request session and exact cutoff.", nameof(request));
+        if (reduced is not null && (request.Fence.SessionId != reduced.SessionId ||
+            request.TranscriptCutoff != reduced.Cutoff || request.ContextStart != reduced.ContextStart))
+            throw new ArgumentException("The reduced transcript must match the request session, exact cutoff and boundary.", nameof(request));
         if (request.ProfileVersionId != profile.Id)
             throw new ArgumentException("The frozen profile must match the requested version.", nameof(request));
 
@@ -75,69 +90,88 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
             (long)request.Budget.InputTokens + request.Budget.OutputTokens > settings.ContextLimit)
             throw new ArgumentException("The requested budget exceeds the pinned profile limits.", nameof(request));
 
-        // Resolve the newest revision before applying the clear boundary. An older
-        // revision must not reappear when its latest amendment crosses the boundary.
-        var latest = new Dictionary<(SourceIdentity Source, SegmentId Segment), CommittedTranscriptEntry>();
-        int knownGaps = 0;
-        // SessionSnapshot is ordered by commit version. Keep only its most recently
-        // committed eligible gaps; the omission count still accounts for every gap.
-        var gapDetails = new Queue<ContextGapEvidence>(ContextSnapshot.MaximumGapDetails);
-        foreach (CommittedTranscriptEntry entry in transcript.Entries)
+        int knownGaps;
+        int boundaryOmissions;
+        ImmutableArray<ContextGapEvidence> boundedGaps;
+        List<CommittedTranscriptEntry> eligible;
+        HashSet<TranscriptSegmentIdentity> latestIdentities;
+        if (reduced is not null)
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            if (entry.Write.Event is TranscriptGap gap)
-            {
-                if (gap.Interval.TimelineEpoch != request.ContextStart.TimelineEpoch)
-                    throw new ArgumentException("The frozen transcript contains a gap on another timeline.", nameof(request));
-                if (gap.Interval.End.Offset.Value > request.ContextStart.Offset.Value ||
-                    (gap.Interval.Start.Offset.Value == request.ContextStart.Offset.Value &&
-                     gap.Interval.End.Offset.Value == request.ContextStart.Offset.Value))
-                {
-                    checked { knownGaps++; }
-                    bool clipped = gap.Interval.Start.Offset.Value < request.ContextStart.Offset.Value;
-                    var scopedInterval = clipped
-                        ? new TimelineInterval(request.ContextStart, gap.Interval.End)
-                        : gap.Interval;
-                    if (gapDetails.Count == ContextSnapshot.MaximumGapDetails) gapDetails.Dequeue();
-                    gapDetails.Enqueue(new ContextGapEvidence(entry.CommitVersion, gap.Header.Source,
-                        scopedInterval, gap.Reason, gap.Certainty, clipped));
-                }
-                continue;
-            }
-            var key = entry.Write.Event switch
-            {
-                FinalSegment final => (final.Header.Source, final.SegmentId),
-                FinalAmendment amendment => (amendment.Header.Source, amendment.SegmentId),
-                _ => ((SourceIdentity Source, SegmentId Segment)?)null
-            };
-            if (key is null) continue;
-            long revision = Revision(entry.Write.Event);
-            if (latest.TryGetValue(key.Value, out CommittedTranscriptEntry? previous))
-            {
-                long previousRevision = Revision(previous.Write.Event);
-                if (revision == previousRevision)
-                    throw new ArgumentException("The frozen transcript contains conflicting revision identities.", nameof(request));
-                if (revision < previousRevision) continue;
-            }
-            latest[key.Value] = entry;
+            // The reducer has resolved revisions and Clear against this exact boundary.
+            knownGaps = reduced.GapCount;
+            boundaryOmissions = reduced.BoundaryOmissionCount;
+            boundedGaps = reduced.Gaps;
+            eligible = reduced.EligibleRevisions.ToList();
+            latestIdentities = reduced.LatestSegmentIdentities.ToHashSet();
         }
-
-        // Each whole-request count sees the same immutable details as the resulting snapshot.
-        ImmutableArray<ContextGapEvidence> boundedGaps = gapDetails.ToImmutableArray();
-        var eligible = new List<CommittedTranscriptEntry>();
-        int boundaryOmissions = 0;
-        foreach (CommittedTranscriptEntry entry in latest.Values)
+        else
         {
-            cancellationToken.ThrowIfCancellationRequested();
-            ImmutableArray<TimelineInterval> intervals = Intervals(entry.Write.Event);
-            if (intervals.Any(interval => interval.TimelineEpoch != request.ContextStart.TimelineEpoch))
-                throw new ArgumentException("The frozen transcript contains evidence on another timeline.", nameof(request));
-            if (intervals.Any(interval => interval.Start.Offset.Value < request.ContextStart.Offset.Value))
+            // Resolve the newest revision before applying the clear boundary. An older
+            // revision must not reappear when its latest amendment crosses the boundary.
+            var latest = new Dictionary<(SourceIdentity Source, SegmentId Segment), CommittedTranscriptEntry>();
+            knownGaps = 0;
+            // SessionSnapshot is ordered by commit version. Keep only its most recently
+            // committed eligible gaps; the omission count still accounts for every gap.
+            var gapDetails = new Queue<ContextGapEvidence>(ContextSnapshot.MaximumGapDetails);
+            foreach (CommittedTranscriptEntry entry in transcript!.Entries)
             {
-                boundaryOmissions++;
-                continue;
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entry.Write.Event is TranscriptGap gap)
+                {
+                    if (gap.Interval.TimelineEpoch != request.ContextStart.TimelineEpoch)
+                        throw new ArgumentException("The frozen transcript contains a gap on another timeline.", nameof(request));
+                    if (gap.Interval.End.Offset.Value > request.ContextStart.Offset.Value ||
+                        (gap.Interval.Start.Offset.Value == request.ContextStart.Offset.Value &&
+                         gap.Interval.End.Offset.Value == request.ContextStart.Offset.Value))
+                    {
+                        checked { knownGaps++; }
+                        bool clipped = gap.Interval.Start.Offset.Value < request.ContextStart.Offset.Value;
+                        var scopedInterval = clipped
+                            ? new TimelineInterval(request.ContextStart, gap.Interval.End)
+                            : gap.Interval;
+                        if (gapDetails.Count == ContextSnapshot.MaximumGapDetails) gapDetails.Dequeue();
+                        gapDetails.Enqueue(new ContextGapEvidence(entry.CommitVersion, gap.Header.Source,
+                            scopedInterval, gap.Reason, gap.Certainty, clipped));
+                    }
+                    continue;
+                }
+                var key = entry.Write.Event switch
+                {
+                    FinalSegment final => (final.Header.Source, final.SegmentId),
+                    FinalAmendment amendment => (amendment.Header.Source, amendment.SegmentId),
+                    _ => ((SourceIdentity Source, SegmentId Segment)?)null
+                };
+                if (key is null) continue;
+                long revision = Revision(entry.Write.Event);
+                if (latest.TryGetValue(key.Value, out CommittedTranscriptEntry? previous))
+                {
+                    long previousRevision = Revision(previous.Write.Event);
+                    if (revision == previousRevision)
+                        throw new ArgumentException("The frozen transcript contains conflicting revision identities.", nameof(request));
+                    if (revision < previousRevision) continue;
+                }
+                latest[key.Value] = entry;
             }
-            eligible.Add(entry);
+
+            // Each whole-request count sees the same immutable details as the resulting snapshot.
+            boundedGaps = gapDetails.ToImmutableArray();
+            eligible = new List<CommittedTranscriptEntry>();
+            boundaryOmissions = 0;
+            foreach (CommittedTranscriptEntry entry in latest.Values)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                ImmutableArray<TimelineInterval> intervals = Intervals(entry.Write.Event);
+                if (intervals.Any(interval => interval.TimelineEpoch != request.ContextStart.TimelineEpoch))
+                    throw new ArgumentException("The frozen transcript contains evidence on another timeline.", nameof(request));
+                if (intervals.Any(interval => interval.Start.Offset.Value < request.ContextStart.Offset.Value))
+                {
+                    boundaryOmissions++;
+                    continue;
+                }
+                eligible.Add(entry);
+            }
+
+            latestIdentities = latest.Keys.Select(key => new TranscriptSegmentIdentity(key.Source, key.Segment)).ToHashSet();
         }
 
         var selected = new List<TranscriptContextEntry>();
@@ -151,7 +185,7 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
         var candidates = eligible.Select(entry => new ContextCandidate(entry, null)).ToList();
         if (includeProvisional && provisional is not null &&
             provisional.Interval.Start.Offset.Value >= request.ContextStart.Offset.Value &&
-            !latest.ContainsKey((provisional.Header.Source, provisional.SegmentId)))
+            !latestIdentities.Contains(new TranscriptSegmentIdentity(provisional.Header.Source, provisional.SegmentId)))
         {
             candidates.Add(new ContextCandidate(null, provisional));
         }

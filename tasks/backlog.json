@@ -4294,6 +4294,7 @@
         "SC-014J",
         "SC-014K",
         "SC-014L",
+        "SC-014M",
         "SC-014B",
         "SC-014C"
       ],
@@ -4888,6 +4889,66 @@
       "owner": null
     },
     {
+      "id": "SC-014M",
+      "phase": 2,
+      "title": "Assemble local context from reduced transcript pages",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014D",
+        "SC-014L"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Connect the consistent reduced transcript page input to existing transcript-only context selection with a pinned local profile and synthetic counter."
+      ],
+      "acceptance": [
+        "Full-history and reduced-input paths share selection, token counting, citations, output reserve, gap and omission semantics; preserve Clear-excluded identities for provisional deduplication.",
+        "The local paged assembler validates session, cutoff, Clear boundary and pinned profile; no reduced input is presented as a full SessionSnapshot. It disposes the snapshot before any counter invocation, runs off caller, and preserves cancellation and single admission through settlement.",
+        "Explicit capacity, unavailable or invalid input and cancellation fail without changing durable transcript or claiming a complete context."
+      ],
+      "validation": [
+        "Compare synthetic full and reduced paths on empty, amended, Clear, gap and tight-budget cases, plus more than 4096 amended commits. Verify actual encrypted snapshot and immutable history at a historical cutoff with synthetic data. Run affected Application and focused Infrastructure tests."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No Desktop production composition, provider request, consent, lifecycle or stale/send fencing, multi-timeline recovery or claim of general long-meeting acceptance."
+      ],
+      "prerequisites": [
+        "SC-014L reducer, SC-014D frozen assembler and reviewed local SQLCipher binary; synthetic fixtures only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014M/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4911,7 +4972,8 @@
         "SC-014I",
         "SC-014J",
         "SC-014K",
-        "SC-014L"
+        "SC-014L",
+        "SC-014M"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4953,7 +5015,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Integrate SC-014L reduced input and SC-014K consistent snapshots into paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Integrate SC-014M local paged context selection into the production lifecycle and extend it for general long-meeting support and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
