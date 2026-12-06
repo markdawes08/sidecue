@@ -160,4 +160,12 @@ This does not authorize remote transmission or change parent acceptance, externa
 
 SC-014B tracks missing source, time and reason provenance for known transcript gaps. SC-014F preserves bounded details locally in synthetic frozen and fitted snapshots while retaining the existing total count. It clips gaps at the Clear boundary and explicitly reports details omitted by its cap. This extends immutable context contracts and requires consumers to rebuild; no persisted data migration is needed.
 
-Provider requests remain unchanged and receive only the gap count. SC-014B retains actual-store integration and safe, budgeted provider-facing gap formatting. SC-014B/C and SC-016 retain trusted provenance, consent and lifecycle fencing. Original acceptance, verification and gates are unchanged.
+At SC-014F, provider requests remained unchanged and received only the gap count. SC-015F subsequently adds bounded formatted gap details. SC-014B retains actual-store integration and trusted source provenance. SC-014B/C and SC-016 retain trusted provenance, consent and lifecycle fencing. Original acceptance, verification and gates are unchanged.
+
+## ADR-030: Formatted gap provenance
+
+**Status:** Accepted, December 5, 2026.
+
+SC-014B tracks provider-facing gap details, and SC-014F made bounded details available locally. SC-015F adds scoped gap metadata to the existing formatted request and makes both assembly and provider counting account for it. Source labels are request-local and offsets relative to the Clear boundary; persistent identifiers are not sent. A full detail set that cannot fit fails or exhausts explicitly.
+
+This changes request formatting and the synchronous counter interface; implementations must rebuild and count gap details, and no persisted data migration is required. It does not authorize transmission. SC-014B/C and SC-016 retain actual-store provenance, consent, total transmission policy and send/stale fencing. SC-015C retains live verification; all parent acceptance and phase gates remain unchanged.

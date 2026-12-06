@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Sidecue.Application.Actions;
@@ -78,19 +79,45 @@ internal static class OpenAiRequestFormatter
                 _ => throw new InvalidOperationException("Unsupported transcript evidence.")
             }
         }).ToArray();
-        var untrustedInput = new
+        // Keep the existing input fields and null values intact. Gap provenance is
+        // request-local: neither durable identifiers nor pre-Clear offsets are sent.
+        var untrustedInput = new Dictionary<string, object?>
         {
-            action = snapshot.Request.Action.ToString(),
-            language = snapshot.Request.Language,
-            question = snapshot.Request.Question,
-            transcript = evidence,
-            provisional = snapshot.Provisional?.Text,
-            omissions = snapshot.Omissions.Select(omission => new
+            ["action"] = snapshot.Request.Action.ToString(),
+            ["language"] = snapshot.Request.Language,
+            ["question"] = snapshot.Request.Question,
+            ["transcript"] = evidence,
+            ["provisional"] = snapshot.Provisional?.Text,
+            ["omissions"] = snapshot.Omissions.Select(omission => new
             {
                 reason = omission.Reason.ToString(),
                 count = omission.Count
             }).ToArray()
         };
+
+        if (!snapshot.Gaps.IsEmpty)
+        {
+            var sourceLabels = new Dictionary<SourceId, string>();
+            untrustedInput["gap_details"] = snapshot.Gaps.Select(gap =>
+            {
+                if (!sourceLabels.TryGetValue(gap.Source.SourceId, out string? label))
+                {
+                    label = "source-" + (sourceLabels.Count + 1).ToString(CultureInfo.InvariantCulture);
+                    sourceLabels.Add(gap.Source.SourceId, label);
+                }
+                return new
+                {
+                    source = label,
+                    start_offset_from_context_us = gap.Interval.Start.Offset.Value - snapshot.Request.ContextStart.Offset.Value,
+                    end_offset_from_context_us = gap.Interval.End.Offset.Value - snapshot.Request.ContextStart.Offset.Value,
+                    reason = gap.Reason.ToString(),
+                    certainty = gap.Certainty.ToString(),
+                    start_clipped = gap.IsStartClipped
+                };
+            }).ToArray();
+        }
+        if (snapshot.GapDetailsOmitted > 0)
+            untrustedInput["gap_details_omitted"] = snapshot.GapDetailsOmitted;
 
         var contentParts = new List<object> { new { type = "input_text", text = JsonSerializer.Serialize(untrustedInput) } };
         if (image is not null)

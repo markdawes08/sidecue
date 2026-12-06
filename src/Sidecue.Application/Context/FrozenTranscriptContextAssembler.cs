@@ -9,7 +9,7 @@ namespace Sidecue.Application.Context;
 /// <remarks>
 /// Implementations must count the same serialized input the selected provider will receive,
 /// including profile and versioned action instructions, question, language, evidence and citation labels,
-/// omissions, provisional labels, separators, message framing and fixed overhead. Counts for
+/// omissions, retained gap details, provisional labels, separators, message framing and fixed overhead. Counts for
 /// individual strings are not necessarily additive. This contract does not provide a tokenizer.
 /// A counter shared across concurrent assemblies must support concurrent calls.
 /// </remarks>
@@ -17,7 +17,8 @@ public interface ITranscriptContextTokenCounter
 {
     int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile,
         GenerationConfiguration generation, IReadOnlyList<TranscriptContextEntry> transcript,
-        PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions);
+        PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions,
+        IReadOnlyList<ContextGapEvidence> gaps);
 }
 
 /// <summary>Builds transcript-only request context from frozen, caller-supplied inputs.</summary>
@@ -121,6 +122,8 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
             latest[key.Value] = entry;
         }
 
+        // Each whole-request count sees the same immutable details as the resulting snapshot.
+        ImmutableArray<ContextGapEvidence> boundedGaps = gapDetails.ToImmutableArray();
         var eligible = new List<CommittedTranscriptEntry>();
         int boundaryOmissions = 0;
         foreach (CommittedTranscriptEntry entry in latest.Values)
@@ -154,7 +157,7 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
         }
         candidates.Sort(CompareRecency);
 
-        if (!Fits([], null, []))
+        if (!Fits([], null, [], includeGapDetails: false))
             throw new InvalidOperationException("The fixed request exceeds the input budget.");
 
         var fullCandidate = eligible.Select(ContextEntry).ToList();
@@ -239,7 +242,7 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
             throw new InvalidOperationException("No candidate produced by bounded context selection fits the input budget.");
 
         cancellationToken.ThrowIfCancellationRequested();
-        return new ContextSnapshot(request, settings.Generation, selected, selectedProvisional, omissions, gapDetails);
+        return new ContextSnapshot(request, settings.Generation, selected, selectedProvisional, omissions, boundedGaps);
 
         List<ContextOmission> CreateOmissions()
         {
@@ -252,10 +255,11 @@ public sealed class FrozenTranscriptContextAssembler : IContextAssembler
         }
 
         bool Fits(IReadOnlyList<TranscriptContextEntry> entries, PartialSegment? partial,
-            IReadOnlyList<ContextOmission> omitted)
+            IReadOnlyList<ContextOmission> omitted, bool includeGapDetails = true)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            int count = counter.CountInputTokens(request, profile, settings.Generation, entries, partial, omitted);
+            IReadOnlyList<ContextGapEvidence> gaps = includeGapDetails ? boundedGaps : [];
+            int count = counter.CountInputTokens(request, profile, settings.Generation, entries, partial, omitted, gaps);
             if (count < 0) throw new InvalidOperationException("The token counter returned an invalid count.");
             return count <= request.Budget.InputTokens;
         }

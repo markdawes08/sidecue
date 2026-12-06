@@ -55,7 +55,7 @@ public sealed class FrozenTranscriptContextAssemblerTests
         Assert.Equal(Version, firstSnapshot.Request.ProfileVersionId);
         Assert.Same(Generation, firstSnapshot.Generation);
         Assert.True(counter.CountInputTokens(request, profile, Generation, firstSnapshot.Transcript,
-            firstSnapshot.Provisional, firstSnapshot.Omissions) <= request.Budget.InputTokens);
+            firstSnapshot.Provisional, firstSnapshot.Omissions, firstSnapshot.Gaps) <= request.Budget.InputTokens);
     }
 
     [Fact]
@@ -112,6 +112,27 @@ public sealed class FrozenTranscriptContextAssemblerTests
     }
 
     [Fact]
+    public async Task GapDetailsAreCountedForCandidatesAndCannotBeSilentlyDroppedToFit()
+    {
+        var gap = new TranscriptGap(Header(Microphone, 1), Interval(5, 15), GapReason.QueueOverflow, TimingCertainty.Exact);
+        var frozen = Snapshot([Entry(1, gap)]);
+        var counter = new GapCostCounter();
+        var assembler = new FrozenTranscriptContextAssembler(frozen, Profile(), counter);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(
+            Request(cutoff: 1, contextStart: 10, inputTokens: 40), CancellationToken.None));
+        Assert.Contains(counter.GapCounts, count => count == 0);
+        Assert.Contains(counter.GapCounts, count => count == 1);
+
+        ContextSnapshot result = await assembler.BuildAsync(
+            Request(cutoff: 1, contextStart: 10, inputTokens: 100), CancellationToken.None);
+        Assert.Single(result.Gaps);
+        Assert.Equal(1, counter.GapCounts[^1]);
+        Assert.Equal(1, Omitted(result, ContextOmissionReason.TranscriptGap));
+        Assert.True(result.Gaps[0].IsStartClipped);
+    }
+
+    [Fact]
     public async Task BudgetCountsFullRequestAndFavorsMostRecentSpeechOverLateAmendment()
     {
         var old = Final(Microphone, 1, 1, 1, 10, 20, "a");
@@ -129,7 +150,7 @@ public sealed class FrozenTranscriptContextAssemblerTests
         Assert.Equal(1, Omitted(context, ContextOmissionReason.TokenBudget));
         Assert.Equal(3, frozen.Entries.Length);
         Assert.True(counter.CountInputTokens(request, profile, Generation, context.Transcript,
-            context.Provisional, context.Omissions) <= request.Budget.InputTokens);
+            context.Provisional, context.Omissions, context.Gaps) <= request.Budget.InputTokens);
         Assert.Equal(10, context.Request.Budget.OutputTokens);
     }
 
@@ -208,7 +229,7 @@ public sealed class FrozenTranscriptContextAssemblerTests
         Assert.Equal(entries.Length, context.Transcript[^1].CommitVersion.Value);
         Assert.Equal(entries.Length - context.Transcript.Length, Omitted(context, ContextOmissionReason.TokenBudget));
         Assert.True(counter.CountInputTokens(request, profile, Generation, context.Transcript,
-            context.Provisional, context.Omissions) <= request.Budget.InputTokens);
+            context.Provisional, context.Omissions, context.Gaps) <= request.Budget.InputTokens);
         Assert.Equal(entries, frozen.Entries);
     }
 
@@ -351,7 +372,7 @@ public sealed class FrozenTranscriptContextAssemblerTests
         public bool SawGapOmission { get; private set; }
 
         public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile, GenerationConfiguration generation,
-            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions)
+            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps)
         {
             SawGapOmission |= omissions.Any(item => item.Reason == ContextOmissionReason.TranscriptGap);
             int count = 5 + profile.Settings.Behavior.Length + (request.Question?.Length ?? 0);
@@ -373,15 +394,27 @@ public sealed class FrozenTranscriptContextAssemblerTests
     private sealed class OmissionHeavyCounter : ITranscriptContextTokenCounter
     {
         public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile, GenerationConfiguration generation,
-            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions) =>
+            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps) =>
             2 + transcript.Count + (omissions.Any(item => item.Reason == ContextOmissionReason.TokenBudget) ? 100 : 0);
     }
 
     private sealed class DisappearingOmissionCounter : ITranscriptContextTokenCounter
     {
         public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile, GenerationConfiguration generation,
-            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions) =>
+            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps) =>
             2 + transcript.Count * 10 + (omissions.Any(item => item.Reason == ContextOmissionReason.TokenBudget) ? 50 : 0);
+    }
+
+    private sealed class GapCostCounter : ITranscriptContextTokenCounter
+    {
+        public List<int> GapCounts { get; } = [];
+        public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile, GenerationConfiguration generation,
+            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions,
+            IReadOnlyList<ContextGapEvidence> gaps)
+        {
+            GapCounts.Add(gaps.Count);
+            return 5 + gaps.Count * 50;
+        }
     }
 
     private sealed class ThreadRecordingCounter : ITranscriptContextTokenCounter
@@ -389,7 +422,7 @@ public sealed class FrozenTranscriptContextAssemblerTests
         public int ThreadId { get; private set; }
 
         public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile, GenerationConfiguration generation,
-            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions)
+            IReadOnlyList<TranscriptContextEntry> transcript, PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps)
         {
             ThreadId = Environment.CurrentManagedThreadId;
             return 1;

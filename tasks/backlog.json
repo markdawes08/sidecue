@@ -4535,7 +4535,8 @@
         "SC-014E",
         "SC-015D",
         "SC-015E",
-        "SC-014F"
+        "SC-014F",
+        "SC-015F"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4577,7 +4578,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014F local gap provenance with the actual store and decide safe, budgeted provider-facing formatting; the formatter currently sends only the total gap count.",
+        "Integrate SC-014F gap provenance and SC-015F formatting with the actual store, trusted source provenance and reviewed consent; validate detailed gaps in the production context path and relate gap source labels to transcript sources without treating them as speaker identities.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
@@ -4678,6 +4679,7 @@
         "SC-015B",
         "SC-015D",
         "SC-015E",
+        "SC-015F",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -4917,6 +4919,66 @@
       "owner": null
     },
     {
+      "id": "SC-015F",
+      "phase": 2,
+      "title": "Include bounded gap details in formatted context",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-014F",
+        "SC-015D",
+        "SC-015E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Include bounded, scoped gap detail in the shared provider request format and whole-request counting path using synthetic fixtures."
+      ],
+      "acceptance": [
+        "Gap detail uses request-local source labels and times relative to the Clear boundary, preserves reason, certainty and clipping, and reports missing details without exposing durable source or event IDs.",
+        "Whole-request assembly counts the same selected gap details; fitted generation counts and sends identical details. Gap detail that cannot fit fails or exhausts instead of silently disappearing.",
+        "Existing consent, input limits, cancellation and lifecycle boundaries remain in place."
+      ],
+      "validation": [
+        "Test synthetic clipped and count-only gaps, request-local source isolation, no durable identifiers, count/generation parity and insufficient-budget behavior; run affected Application and Generation checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "No live provider, production composition, store integration, credential resolution, consent UI, multi-timeline recovery or lifecycle send fencing."
+      ],
+      "prerequisites": [
+        "SC-014F local gap metadata and SC-015D/E formatted counting and typed failures are complete. Use synthetic snapshots and transports only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-015F/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -4929,7 +4991,8 @@
         "SC-014",
         "SC-015B",
         "SC-015D",
-        "SC-015E"
+        "SC-015E",
+        "SC-015F"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",

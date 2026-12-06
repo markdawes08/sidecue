@@ -569,7 +569,7 @@ public sealed class OpenAiGenerationTests
     {
         public int CountInputTokens(AssistRequest request, AssistanceProfileVersion profile,
             GenerationConfiguration generation, IReadOnlyList<TranscriptContextEntry> transcript,
-            PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions) => 1;
+            PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps) => 1;
     }
 
     private sealed class SyntheticTransport(IReadOnlyList<string> frames) : IOpenAiResponsesTransport

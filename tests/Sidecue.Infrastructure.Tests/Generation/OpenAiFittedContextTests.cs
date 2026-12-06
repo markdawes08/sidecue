@@ -22,7 +22,12 @@ public sealed class OpenAiFittedContextTests
     public async Task FittedCandidateMatchesGenerationCountAndStreamInput()
     {
         var profile = Profile();
-        var input = Snapshot(Generation, 4);
+        var original = Snapshot(Generation, 4);
+        var gap = new ContextGapEvidence(new TranscriptCommitVersion(5),
+            new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0)),
+            new TimelineInterval(Position(20), Position(30)), GapReason.DeviceUnavailable, TimingCertainty.Estimated, false);
+        var input = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null,
+            [new ContextOmission(ContextOmissionReason.TranscriptGap, 2)], [gap]);
         var transport = new SyntheticTransport(CountByTranscript);
         var configured = Provider(profile, transport, supportsSchema: true);
 
@@ -37,6 +42,8 @@ public sealed class OpenAiFittedContextTests
         Assert.Equal(["t-3", "t-4"], fitted.Transcript.Select(item => item.CitationId.Value));
         Assert.Equal(2, Assert.Single(fitted.Omissions, item => item.Reason == ContextOmissionReason.TokenBudget).Count);
         Assert.Equal(4, input.Transcript.Length);
+        Assert.Equal(gap, Assert.Single(fitted.Gaps));
+        Assert.Equal(1, fitted.GapDetailsOmitted);
 
         var events = await CollectAsync(configured.Adapter.GenerateAsync(fitted, TestContext.Current.CancellationToken));
         Assert.Single(events.OfType<AnswerCompleted>());
@@ -58,26 +65,82 @@ public sealed class OpenAiFittedContextTests
         Assert.Equal(["t-3", "t-4"], user.RootElement.GetProperty("transcript").EnumerateArray().Select(item => item.GetProperty("citation").GetString()));
         Assert.Contains(user.RootElement.GetProperty("omissions").EnumerateArray(), item =>
             item.GetProperty("reason").GetString() == "TokenBudget" && item.GetProperty("count").GetInt32() == 2);
+        Assert.Equal("source-1", user.RootElement.GetProperty("gap_details")[0].GetProperty("source").GetString());
+        Assert.Equal(1, user.RootElement.GetProperty("gap_details_omitted").GetInt64());
         Assert.DoesNotContain("Synthetic transcript", fit.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]
-    public void LocalGapDetailsDoNotChangeProviderCountOrStreamPayloads()
+    public void GapDetailsUseScopedTimesAndRequestLocalSourcesInCountAndStream()
     {
         var original = Snapshot(Generation, 1);
-        var omissions = new[] { new ContextOmission(ContextOmissionReason.TranscriptGap, 2) };
-        var countOnly = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null, omissions);
-        var source = new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(3));
-        var gap = new ContextGapEvidence(new TranscriptCommitVersion(2), source,
+        var request = new AssistRequest(ContractVersion.Current, original.Fence, original.Request.Action, ProfileId,
+            new TranscriptCommitVersion(10), Position(10), AssistOutputProfile.Concise, new TokenBudget(40, 20), "en", "Synthetic question");
+        var sourceA = new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0));
+        var sourceAReconnected = new SourceIdentity(Session, sourceA.SourceId, new StreamEpoch(1));
+        var sourceB = new SourceIdentity(Session, new SourceId(Id(556)), new StreamEpoch(0));
+        var gaps = new[]
+        {
+            new ContextGapEvidence(new TranscriptCommitVersion(2), sourceA, new TimelineInterval(Position(10), Position(15)), GapReason.QueueOverflow, TimingCertainty.Estimated, true),
+            new ContextGapEvidence(new TranscriptCommitVersion(3), sourceAReconnected, new TimelineInterval(Position(15), Position(20)), GapReason.DeviceUnavailable, TimingCertainty.Unknown, false),
+            new ContextGapEvidence(new TranscriptCommitVersion(4), sourceB, new TimelineInterval(Position(25), Position(30)), GapReason.CaptureFailure, TimingCertainty.Exact, false)
+        };
+        var omissions = new[] { new ContextOmission(ContextOmissionReason.TranscriptGap, 5) };
+        var snapshot = new ContextSnapshot(request, original.Generation, original.Transcript, null, omissions, gaps);
+        var payload = OpenAiRequestFormatter.Create(snapshot, Profile(), image: null);
+        using var counted = JsonDocument.Parse(payload.CountBody);
+        using var streamed = JsonDocument.Parse(payload.StreamBody);
+        Assert.Equal(counted.RootElement.GetProperty("input").GetRawText(), streamed.RootElement.GetProperty("input").GetRawText());
+        using var user = UserPayload(counted.RootElement);
+        var details = user.RootElement.GetProperty("gap_details");
+        Assert.Equal(3, details.GetArrayLength());
+        Assert.Equal("source-1", details[0].GetProperty("source").GetString());
+        Assert.Equal("source-1", details[1].GetProperty("source").GetString());
+        Assert.Equal("source-2", details[2].GetProperty("source").GetString());
+        Assert.Equal(0, details[0].GetProperty("start_offset_from_context_us").GetInt64());
+        Assert.Equal(5, details[0].GetProperty("end_offset_from_context_us").GetInt64());
+        Assert.Equal("QueueOverflow", details[0].GetProperty("reason").GetString());
+        Assert.Equal("Estimated", details[0].GetProperty("certainty").GetString());
+        Assert.True(details[0].GetProperty("start_clipped").GetBoolean());
+        Assert.Equal(15, details[2].GetProperty("start_offset_from_context_us").GetInt64());
+        Assert.Equal(2, user.RootElement.GetProperty("gap_details_omitted").GetInt64());
+        Assert.Contains(user.RootElement.GetProperty("omissions").EnumerateArray(), item =>
+            item.GetProperty("reason").GetString() == "TranscriptGap" && item.GetProperty("count").GetInt32() == 5);
+        string serialized = System.Text.Encoding.UTF8.GetString(payload.CountBody.Span);
+        Assert.DoesNotContain(sourceA.SourceId.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(sourceB.SourceId.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Session.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(Timeline.Value.ToString(), serialized, StringComparison.OrdinalIgnoreCase);
+
+        var countOnly = new ContextSnapshot(request, original.Generation, original.Transcript, null, omissions);
+        using var countRequest = JsonDocument.Parse(OpenAiRequestFormatter.Create(countOnly, Profile(), image: null).CountBody);
+        using var countUser = UserPayload(countRequest.RootElement);
+        Assert.False(countUser.RootElement.TryGetProperty("gap_details", out _));
+        Assert.Equal(5, countUser.RootElement.GetProperty("gap_details_omitted").GetInt64());
+    }
+
+    [Fact]
+    public async Task GapDetailsAloneCanExhaustBudgetWithoutBeingDropped()
+    {
+        var original = Snapshot(Generation, 0);
+        var gap = new ContextGapEvidence(new TranscriptCommitVersion(1),
+            new SourceIdentity(Session, new SourceId(Id(555)), new StreamEpoch(0)),
             new TimelineInterval(Position(20), Position(30)), GapReason.DeviceUnavailable, TimingCertainty.Estimated, false);
-        var withDetails = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null, omissions, [gap]);
-
-        var without = OpenAiRequestFormatter.Create(countOnly, Profile(), image: null);
-        var with = OpenAiRequestFormatter.Create(withDetails, Profile(), image: null);
-
-        Assert.Equal(without.CountBody.ToArray(), with.CountBody.ToArray());
-        Assert.Equal(without.StreamBody.ToArray(), with.StreamBody.ToArray());
-        Assert.DoesNotContain(source.SourceId.Value.ToString(), System.Text.Encoding.UTF8.GetString(with.CountBody.Span), StringComparison.OrdinalIgnoreCase);
+        var snapshot = new ContextSnapshot(original.Request, original.Generation, original.Transcript, null,
+            [new ContextOmission(ContextOmissionReason.TranscriptGap, 1)], [gap]);
+        var transport = new SyntheticTransport((_, payload, _) =>
+        {
+            using var document = JsonDocument.Parse(payload.CountBody);
+            using var user = UserPayload(document.RootElement);
+            return Task.FromResult(user.RootElement.TryGetProperty("gap_details", out _) ? 100 : 20);
+        });
+        var configured = Provider(Profile(), transport, supportsSchema: true);
+        var result = await new AsyncFrozenContextFitter(configured.ContextCounter)
+            .FitAsync(snapshot, Profile(), TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.Exhausted, result.Outcome);
+        Assert.Null(result.Snapshot);
+        Assert.Equal(1, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
     }
 
     [Fact]
