@@ -28,6 +28,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-022](#adr-022-local-lifecycle-bound-answer-stream) | Adopted | Bind the local answer projection and pump to lifecycle transitions | Provider admission, UI publication and all SC-016 acceptance remain required |
 | [ADR-023](#adr-023-local-answer-display) | Adopted | Render bounded synthetic answer snapshots in a reusable WPF view | Runtime integration, complete-answer access and physical overlay evidence remain required |
 | [ADR-024](#adr-024-local-durable-start-deadline) | Adopted | Bound an unresolved local durable-start wait while retaining its settlement signal | Real store admission, reconciliation and interruption recovery remain on SC-012A |
+| [ADR-025](#adr-025-local-finalization-deadline) | Adopted | Bound an unresolved local durable-finalization wait while retaining its settlement signal | Real store recovery fencing and reconciliation remain required |
 
 ## ADR-013 Local transcript storage development
 
@@ -102,6 +103,12 @@ SC-017D is a standalone prerequisite of SC-017A. The preview caps rendered text 
 Adopted December 3, 2026. The lifecycle currently waits indefinitely for an initial durable write while holding its command gate. A concurrent End fences acquisition but can remain pending indefinitely. The lifecycle and synthetic recovery effects support a bounded local correction without changing durable storage or contacting a provider. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Recovery evidence](evidence/SC-010F/2026-12-02.md)
 
 SC-012D is a standalone prerequisite of SC-012A. A finite deadline enters recovery without claiming that an ambiguous write stopped or failed; the owner must retain storage resources until the exposed settlement signal and reread durable state. A late write may still commit. SC-012A retains all original dependencies, acceptance and verification, including actual store admission/fencing and interruption recovery. No phase gate or real-environment evidence requirement changes. No user-data migration is required; dependent binaries must rebuild if the lifecycle constructor surface changes.
+
+## ADR-025 Local finalization deadline
+
+Adopted December 5, 2026. The lifecycle bounds capture drain and, after SC-012D, the initial durable-start wait, but still awaits the returned finalization task without a deadline. A noncooperative synthetic finalization can therefore keep End pending indefinitely. The completed lifecycle and recovery interfaces support a local correction without a real database or provider. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Start deadline evidence](evidence/SC-012D/2026-12-05.md)
+
+SC-012E is a standalone prerequisite of SC-010B and SC-012A. A deadline enters recovery without claiming that an ambiguous write stopped or failed; storage resources and other outstanding effects must remain available until settlement and durable state must be reread. The finalization invocation retains its existing nonblocking admission contract under the recovery fence. SC-010B and SC-012A/B retain their original prerequisites, acceptance and verification. No phase gate, real-environment evidence requirement or user-data migration changes.
 
 ## Selections to resolve during implementation
 

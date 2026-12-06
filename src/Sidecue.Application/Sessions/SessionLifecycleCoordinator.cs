@@ -28,8 +28,10 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private readonly ISessionLifecycleEffects effects;
     private readonly TimeSpan drainTimeout;
     private readonly TimeSpan startTimeout;
+    private readonly TimeSpan finalizationTimeout;
     private LifecycleSnapshot snapshot;
     private Task startSettlement = Task.CompletedTask;
+    private Task finalizationSettlement = Task.CompletedTask;
     private ICaptureLease? capture;
     private GenerationPermit? generation;
     private Task contextReady = Task.CompletedTask;
@@ -44,12 +46,18 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private bool disposed;
 
     public SessionLifecycleCoordinator(SessionId session, ISessionClock clock, ISessionLifecycleEffects effects, TimeSpan drainTimeout)
-        : this(session, clock, effects, drainTimeout, TimeSpan.FromSeconds(10))
+        : this(session, clock, effects, drainTimeout, TimeSpan.FromSeconds(10), TimeSpan.FromSeconds(10))
     {
     }
 
     public SessionLifecycleCoordinator(SessionId session, ISessionClock clock, ISessionLifecycleEffects effects,
         TimeSpan drainTimeout, TimeSpan startTimeout)
+        : this(session, clock, effects, drainTimeout, startTimeout, TimeSpan.FromSeconds(10))
+    {
+    }
+
+    public SessionLifecycleCoordinator(SessionId session, ISessionClock clock, ISessionLifecycleEffects effects,
+        TimeSpan drainTimeout, TimeSpan startTimeout, TimeSpan finalizationTimeout)
     {
         if (session.Value == Guid.Empty) throw new ArgumentException("A session identity is required.", nameof(session));
         this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -59,9 +67,12 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             throw new ArgumentOutOfRangeException(nameof(drainTimeout));
         if (startTimeout <= TimeSpan.Zero || startTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
             throw new ArgumentOutOfRangeException(nameof(startTimeout));
+        if (finalizationTimeout <= TimeSpan.Zero || finalizationTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
+            throw new ArgumentOutOfRangeException(nameof(finalizationTimeout));
         this.session = session;
         this.drainTimeout = drainTimeout;
         this.startTimeout = startTimeout;
+        this.finalizationTimeout = finalizationTimeout;
         snapshot = new LifecycleSnapshot(session, SessionLifecycleState.Idle, SessionCaptureState.Stopped,
             SessionGenerationState.Idle, new ContextEpoch(0), clock.Anchor.Origin, true, null, null);
         if (effects is ISessionLifecycleBinding binding) binding.AttachLifecycle(this);
@@ -83,6 +94,21 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         cancellationToken.ThrowIfCancellationRequested();
         Task pending;
         lock (sync) pending = startSettlement;
+        return pending.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Waits until an accepted End can no longer initiate finalization or its finalization has settled.</summary>
+    /// <remarks>
+    /// Obtain this signal after End has been accepted. Settlement does not report whether a
+    /// write committed and is not sufficient to dispose storage; the owner must also await
+    /// lifecycle shutdown and all other effects, and reread durable state before reconciliation.
+    /// Cancelling this wait does not cancel or resolve a finalization operation.
+    /// </remarks>
+    public Task WaitForFinalizationSettlementAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task pending;
+        lock (sync) pending = finalizationSettlement;
         return pending.WaitAsync(cancellationToken);
     }
 
@@ -171,10 +197,15 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
 
     private async Task EnterStartRecoveryAsync()
     {
-        try { await EnterRecoveryAsync().ConfigureAwait(false); }
+        await EnterRecoveryUnlessDisposedAsync(EventErrorCategory.StorageUnavailable).ConfigureAwait(false);
+    }
+
+    private async Task EnterRecoveryUnlessDisposedAsync(EventErrorCategory category)
+    {
+        try { await EnterRecoveryAsync(category).ConfigureAwait(false); }
         catch (ObjectDisposedException)
         {
-            // Disposal may have fenced recovery after the start deadline was observed.
+            // Disposal may have fenced recovery after a deadline was observed.
             lock (sync) { if (!disposed) throw; }
         }
     }
@@ -439,8 +470,10 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         CancellationTokenSource? opening = null;
         GenerationPermit? old = null;
         TaskCompletionSource? completion = null;
+        TaskCompletionSource? settlement = null;
         Task? previous = null;
         bool fenceFailed = false;
+        bool finalizationObserved = false;
         lock (activation)
         {
             lock (sync)
@@ -454,6 +487,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                     endRequested = true;
                     completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
                     endCompletion = completion;
+                    settlement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                    finalizationSettlement = settlement.Task;
                     opening = openingCancellation;
                     old = generation;
                     generation = null;
@@ -474,7 +509,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             Cancel(admissionClosed);
             Cancel(opening);
             old?.Cancel();
-            if (fenceFailed) { await EnterRecoveryAsync(EventErrorCategory.DeviceUnavailable).ConfigureAwait(false); return; }
+            if (fenceFailed) { await EnterRecoveryUnlessDisposedAsync(EventErrorCategory.DeviceUnavailable).ConfigureAwait(false); return; }
             await commands.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
@@ -502,7 +537,10 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                         lock (sync) { if (recoveryRequested) return; }
                         finalization = effects.FinalizeAndEnqueueAsync(session, outcome, CancellationToken.None);
                     }
-                    await finalization.ConfigureAwait(false);
+                    if (finalization is null) throw new InvalidOperationException("Finalization did not return a task.");
+                    _ = ObserveFinalizationSettlementAsync(finalization, settlement!);
+                    finalizationObserved = true;
+                    await finalization.WaitAsync(finalizationTimeout, CancellationToken.None).ConfigureAwait(false);
                     lock (sync)
                     {
                         if (!recoveryRequested) snapshot = snapshot with { State = SessionLifecycleState.Completed, Capture = SessionCaptureState.Stopped };
@@ -510,13 +548,19 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                 }
                 catch
                 {
-                    await EnterRecoveryAsync(failure).ConfigureAwait(false);
-                    if (stopPending) lock (sync) snapshot = snapshot with { Capture = SessionCaptureState.Failed };
+                    await EnterRecoveryUnlessDisposedAsync(failure).ConfigureAwait(false);
+                    if (stopPending) lock (sync) { if (!disposed) snapshot = snapshot with { Capture = SessionCaptureState.Failed }; }
                 }
             }
             finally { commands.Release(); }
         }
-        finally { completion!.TrySetResult(); }
+        finally
+        {
+            // If no task was returned, the effect contract requires that no finalization work
+            // was admitted. Otherwise its observer resolves the signal only when it settles.
+            if (!finalizationObserved) settlement!.TrySetResult();
+            completion!.TrySetResult();
+        }
     }
 
     public Task ReportPersistenceFailureAsync(CancellationToken cancellationToken = default) =>
@@ -571,7 +615,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             if (inFlightStop is not null && !await inFlightStop.ConfigureAwait(false)) stopped = false;
         }
         catch { stopped = false; }
-        lock (sync) snapshot = snapshot with { Capture = stopped ? SessionCaptureState.Stopped : SessionCaptureState.Failed };
+        lock (sync) { if (!disposed) snapshot = snapshot with { Capture = stopped ? SessionCaptureState.Stopped : SessionCaptureState.Failed }; }
     }
 
     public async Task MarkInterruptedAsync(CancellationToken cancellationToken = default)
@@ -671,6 +715,13 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private static async Task ObserveDrainAsync(Task<DrainOutcome> task)
     {
         try { _ = await task.ConfigureAwait(false); } catch { }
+    }
+
+    private static async Task ObserveFinalizationSettlementAsync(Task task, TaskCompletionSource settlement)
+    {
+        try { await task.ConfigureAwait(false); }
+        catch { /* Settlement does not expose the effect's error details or committed outcome. */ }
+        finally { settlement.TrySetResult(); }
     }
 
     private static async Task ObserveStopAsync(Task task)

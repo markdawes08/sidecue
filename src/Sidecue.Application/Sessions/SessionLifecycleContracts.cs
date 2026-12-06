@@ -64,7 +64,12 @@ public interface ICaptureLease : IAsyncDisposable
 /// and explicitly return an incomplete result on timeout. FinalizeAndEnqueue atomically commits
 /// the terminal state, completeness and one idempotent summary job. Its invocation must only
 /// enqueue work without blocking or invoking callbacks; the returned task reports the durable
-/// result. Recovery fencing also prevents a previously enqueued finalization from committing.
+/// result. If invocation throws synchronously or returns null, it must not have admitted any
+/// finalization work; otherwise its settlement cannot be observed. The coordinator bounds its
+/// wait, but an unfinished finalization can still commit. Its owner must retain resources until
+/// WaitForFinalizationSettlementAsync completes and separately await lifecycle shutdown and other
+/// outstanding effects before releasing resources or reconciling durable state. Recovery fencing
+/// also prevents a previously enqueued finalization from committing.
 /// A failure or ambiguous commit
 /// must throw. ClearDerivedContext clears only derived same-session memory, never saved history.
 /// StopForRecovery stops acquisition/uploads and prevents further writes; retained text is unsaved.

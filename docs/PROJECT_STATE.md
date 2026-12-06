@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-012E bounds the local wait for durable finalization and exposes a settlement signal from accepted End. A timeout enters RecoveryRequired without claiming completion; a late write remains ambiguous. Application tests passed 208 of 208, replay passed 19 of 19, and Desktop rebuilt with no warnings or errors. SC-010B and SC-012A retain actual-store recovery fencing and reconciliation. [Finalization evidence](evidence/SC-012E/2026-12-05.md) · [Sequencing decision](DECISIONS.md#adr-025-local-finalization-deadline)
+
 SC-012D bounds the local wait for an unresolved durable-start attempt and exposes a settlement signal. Timeout-first enters RecoveryRequired without capture or finalization; an earlier recovery reason remains unchanged. Application tests passed 201 of 201 and replay passed 19 of 19. A late write may still commit; SC-012A retains actual-store fencing, reconciliation and interruption recovery. [Start deadline evidence](evidence/SC-012D/2026-12-05.md) · [Sequencing decision](DECISIONS.md#adr-024-local-durable-start-deadline)
 
 SC-010I closes the zero-duration transcript provenance bypass. A transcript point now needs confirmed audio from the same source and timeline; it must be inside the half-open send interval and before the Pause cutoff. Application tests passed 195 of 195 and replay passed 19 of 19. Real transport and physical verification remain on SC-010A/B/C. [Correction evidence](evidence/SC-010I/2026-12-03.md)

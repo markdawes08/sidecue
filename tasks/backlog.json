@@ -3420,7 +3420,8 @@
         "SC-008",
         "SC-009",
         "SC-010A",
-        "SC-010F"
+        "SC-010F",
+        "SC-012E"
       ],
       "requires_gates": [
         "G0"
@@ -3465,7 +3466,7 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending.",
+        "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending. Ensure finalization invocation returns a task for every admitted operation, and retain resources through SC-012E settlement and other pending effects.",
         "Verify full-history integrity checks on session open and recovery with the production encrypted store. SC-010G checks the latest version during targeted reads but does not rescan intermediate history on every partial."
       ],
       "blockers": [],
@@ -3834,6 +3835,50 @@
       ]
     },
     {
+      "id": "SC-012E",
+      "phase": 1,
+      "title": "Bound ambiguous session-finalization persistence",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-007",
+        "SC-010F",
+        "SC-012D"
+      ],
+      "requires_gates": [],
+      "scope": [
+        "Bound the wait for a durable finalization task and enter RecoveryRequired without reporting an ambiguous outcome as completed.",
+        "Retain one outstanding finalization attempt and expose a content-free settlement signal until the task actually settles."
+      ],
+      "acceptance": [
+        "A pending finalization releases End after the configured deadline and enters RecoveryRequired; late success or failure cannot change it to Completed or enqueue a duplicate.",
+        "Normal successful finalization completes once; earlier recovery reasons and repeated End semantics are preserved.",
+        "The settlement signal remains pending through a timeout or disposal until the finalization task settles; its outcome and exception content are not disclosed."
+      ],
+      "validation": [
+        "Reproduce the unresolved End wait and retain the synthetic failure. Exercise timeout, late success/fault, disposal/recovery races, no duplicate finalization, successful End and signal cancellation.",
+        "Run affected application and replay tests and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Sessions/",
+        "tests/Sidecue.Application.Tests/Sessions/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-012E/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null,
+      "instruction_file": "docs/tasks/SC-012E.md",
+      "prerequisites": [
+        "Completed lifecycle, start deadline and synthetic recovery effects."
+      ],
+      "out_of_scope": [
+        "No real database reconciliation, provider integration or global admission claim. SC-010B and SC-012A/B retain actual write fencing, recovery and all original integration requirements."
+      ]
+    },
+    {
       "id": "SC-012",
       "phase": 1,
       "title": "Recover interrupted sessions and incomplete endings",
@@ -3887,7 +3932,8 @@
         "SC-007",
         "SC-008",
         "SC-010",
-        "SC-012D"
+        "SC-012D",
+        "SC-012E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-012.md",
@@ -3927,7 +3973,7 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Verify keyed durable-start reconciliation, real write-admission fencing and interruption recovery with the actual store. Before releasing storage or reconciling, the owner must await SC-012D start settlement, lifecycle shutdown and all other outstanding store effects.",
+        "Verify keyed start and finalization reconciliation, real write-admission fencing and interruption recovery with the actual store. Before releasing storage or reconciling, the owner must await SC-012D/E settlement, lifecycle shutdown and all other outstanding store effects.",
         "Handle each recovered transcript timeline explicitly when presenting history. The SC-011D view model pins one timeline and must not compare monotonic offsets across process lifetimes."
       ],
       "blockers": [],
