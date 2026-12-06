@@ -46,8 +46,12 @@ public interface ICaptureLease : IAsyncDisposable
 /// <remarks>
 /// Async effect invocations must return their tasks promptly without blocking the calling thread.
 /// PersistStart must commit session identity and immutable configured settings before capture opens;
-/// the implementation owns the prevalidated configuration snapshot. A noncooperative durable start
-/// can delay End because its outcome must be resolved before finalization. OpenCapture must return
+/// the implementation owns the prevalidated configuration snapshot. The coordinator bounds its
+/// wait for a durable start, but a timed-out attempt can still commit. The effect owner must retain
+/// its resources until WaitForStartSettlementAsync completes, and reconcile durable state before
+/// retry or interruption recovery. The owner must separately await lifecycle shutdown and other
+/// outstanding effects before disposing resources; start settlement alone does not establish that
+/// those effects have stopped. OpenCapture must return
 /// only after all required sources are ready, using fresh epochs and ending any pause interval.
 /// FenceCapture is a nonblocking,
 /// thread-safe atomic gate that immediately prevents acquisition and new uploads and discards

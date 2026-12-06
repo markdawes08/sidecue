@@ -3791,6 +3791,49 @@
       "owner": null
     },
     {
+      "id": "SC-012D",
+      "phase": 1,
+      "title": "Bound ambiguous session-start persistence",
+      "status": "done",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-007",
+        "SC-010F"
+      ],
+      "requires_gates": [],
+      "scope": [
+        "Bound an unresolved durable-start operation and move the session into RecoveryRequired without starting capture or finalizing.",
+        "Retain one outstanding start attempt and expose a content-free settlement signal for its owner to await before releasing storage resources or reconciling."
+      ],
+      "acceptance": [
+        "End and Pause can progress after the configured start deadline when a synthetic start write does not settle; the outcome is RecoveryRequired, not completed.",
+        "Late success or failure cannot open capture or finalize; normal successful and failed starts preserve lifecycle behavior.",
+        "Only one start operation is retained per coordinator, and cancellation or disposal does not pretend an ambiguous write is settled."
+      ],
+      "validation": [
+        "Use deterministic synthetic lifecycle effects for pending, synchronously blocked, late-success and late-failure starts, including End, Pause and disposal races.",
+        "Run affected application and replay tests and repository checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Sessions/",
+        "tests/Sidecue.Application.Tests/Sessions/"
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/SC-012D/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null,
+      "instruction_file": "docs/tasks/SC-012D.md",
+      "prerequisites": [
+        "Completed lifecycle and synthetic recovery interfaces; use deterministic effects only."
+      ],
+      "out_of_scope": [
+        "No real database reconciliation, provider integration or global admission claim. SC-012A retains its original dependencies and durable interruption recovery acceptance."
+      ]
+    },
+    {
       "id": "SC-012",
       "phase": 1,
       "title": "Recover interrupted sessions and incomplete endings",
@@ -3843,7 +3886,8 @@
       "depends_on": [
         "SC-007",
         "SC-008",
-        "SC-010"
+        "SC-010",
+        "SC-012D"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-012.md",
@@ -3883,7 +3927,7 @@
       },
       "evidence": [],
       "follow_ups": [
-        "Bound or resolve an ambiguous durable-start operation and verify interruption recovery; a non-cooperative start can currently delay End while capture remains fenced.",
+        "Verify keyed durable-start reconciliation, real write-admission fencing and interruption recovery with the actual store. Before releasing storage or reconciling, the owner must await SC-012D start settlement, lifecycle shutdown and all other outstanding store effects.",
         "Handle each recovered transcript timeline explicitly when presenting history. The SC-011D view model pins one timeline and must not compare monotonic offsets across process lifetimes."
       ],
       "blockers": [],

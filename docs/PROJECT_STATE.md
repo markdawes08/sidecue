@@ -1,12 +1,14 @@
 # Current project context
 
-Updated December 3, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
+Updated December 5, 2026. Architecture baseline 0.1. [The backlog](../tasks/backlog.json) owns task status, blockers, follow-ups and evidence.
 
 ## Next block on this PC
 
 There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfile -File tools/show-task.ps1` for the current blockers and dependencies. The open verification needs are listed below. Do not bypass a gate or start an unready task.
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
+
+SC-012D bounds the local wait for an unresolved durable-start attempt and exposes a settlement signal. Timeout-first enters RecoveryRequired without capture or finalization; an earlier recovery reason remains unchanged. Application tests passed 201 of 201 and replay passed 19 of 19. A late write may still commit; SC-012A retains actual-store fencing, reconciliation and interruption recovery. [Start deadline evidence](evidence/SC-012D/2026-12-05.md) · [Sequencing decision](DECISIONS.md#adr-024-local-durable-start-deadline)
 
 SC-010I closes the zero-duration transcript provenance bypass. A transcript point now needs confirmed audio from the same source and timeline; it must be inside the half-open send interval and before the Pause cutoff. Application tests passed 195 of 195 and replay passed 19 of 19. Real transport and physical verification remain on SC-010A/B/C. [Correction evidence](evidence/SC-010I/2026-12-03.md)
 
@@ -43,7 +45,7 @@ SC-010F adds automatic failure fencing and a bounded in-memory unsaved snapshot,
 ## What exists
 
 - The WPF shell, overlay and separate Windows capture adapters run locally. Wired playback and microphone switches produced gaps and new epochs. Capture, speech and storage still need to be connected to the running session. [Microphone](evidence/SC-003I/2026-12-01.md), [playback](evidence/SC-003F/2026-12-01.md) and [Bluetooth follow-up](evidence/SC-003G/2026-11-29.md)
-- The lifecycle coordinator fences Pause, End and recovery. Production integration must adapt active-opening devices to an inert lease and fence uploads and queued finalization. An uncooperative initial durable write can delay End while capture stays fenced. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) and [service contracts](CONTRACT_SERVICES.md)
+- The lifecycle coordinator fences Pause, End and recovery. Production integration must adapt active-opening devices to an inert lease and fence uploads and queued finalization. SC-012D bounds the local start wait but retains an unresolved write until settlement. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) and [service contracts](CONTRACT_SERVICES.md)
 - The Deepgram adapter has separate source connections, bounded retries and per-epoch timing. An empty final retracts the matching provisional projection. SC-010A owns runtime DPAPI credential resolution, device gaps and disjoint speech epoch allocation. [Transport](evidence/SC-009B/2026-11-27.md) and [retraction](evidence/SC-009G/2026-12-02.md)
 - The encrypted store persists final revisions, gaps and immutable profiles. Commit ordering, replay identity, WAL recovery and process interruption have local evidence. The production loader still pins the SC-004A candidate. Startup must own SQLitePCL initialization, and SC-006A owns selecting a protected binary for packaging. [Writer](evidence/SC-008B/2026-11-27.md), [interruption](evidence/SC-008D/2026-11-27.md), [profiles](evidence/SC-014A/2026-11-28.md) and [candidate rebuild](evidence/SC-004E/2026-11-28.md)
 - Overlay focus, input, Hide and the 100% to 150% DPI transition have local evidence. The screenshot picker recovered after user cancellation. Programmatic cancellation can still leave it visible. [Mixed DPI](evidence/SC-002N/2026-12-01.md), [picker retry](evidence/SC-005L/2026-12-02.md) and [programmatic cancellation](evidence/SC-005F/2026-11-27.md)

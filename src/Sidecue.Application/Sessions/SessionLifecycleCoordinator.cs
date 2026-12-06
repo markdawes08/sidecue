@@ -27,7 +27,9 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private readonly ISessionClock clock;
     private readonly ISessionLifecycleEffects effects;
     private readonly TimeSpan drainTimeout;
+    private readonly TimeSpan startTimeout;
     private LifecycleSnapshot snapshot;
+    private Task startSettlement = Task.CompletedTask;
     private ICaptureLease? capture;
     private GenerationPermit? generation;
     private Task contextReady = Task.CompletedTask;
@@ -42,6 +44,12 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private bool disposed;
 
     public SessionLifecycleCoordinator(SessionId session, ISessionClock clock, ISessionLifecycleEffects effects, TimeSpan drainTimeout)
+        : this(session, clock, effects, drainTimeout, TimeSpan.FromSeconds(10))
+    {
+    }
+
+    public SessionLifecycleCoordinator(SessionId session, ISessionClock clock, ISessionLifecycleEffects effects,
+        TimeSpan drainTimeout, TimeSpan startTimeout)
     {
         if (session.Value == Guid.Empty) throw new ArgumentException("A session identity is required.", nameof(session));
         this.clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -49,14 +57,34 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         if (clock.Anchor.SessionId != session) throw new ArgumentException("The clock must belong to the session.", nameof(clock));
         if (drainTimeout <= TimeSpan.Zero || drainTimeout == Timeout.InfiniteTimeSpan)
             throw new ArgumentOutOfRangeException(nameof(drainTimeout));
+        if (startTimeout <= TimeSpan.Zero || startTimeout > TimeSpan.FromMilliseconds(uint.MaxValue - 1))
+            throw new ArgumentOutOfRangeException(nameof(startTimeout));
         this.session = session;
         this.drainTimeout = drainTimeout;
+        this.startTimeout = startTimeout;
         snapshot = new LifecycleSnapshot(session, SessionLifecycleState.Idle, SessionCaptureState.Stopped,
             SessionGenerationState.Idle, new ContextEpoch(0), clock.Anchor.Origin, true, null, null);
         if (effects is ISessionLifecycleBinding binding) binding.AttachLifecycle(this);
     }
 
     public LifecycleSnapshot Snapshot { get { lock (sync) return snapshot; } }
+
+    /// <summary>Waits until the accepted durable-start attempt, if any, has settled.</summary>
+    /// <remarks>
+    /// Obtain this signal after Start has been accepted. It reports settlement only, not whether
+    /// the start committed. The effect owner must retain its resources until settlement and
+    /// reconcile the durable state before retry or interruption recovery. Settlement alone is
+    /// not sufficient to dispose storage: the owner must also await lifecycle shutdown and any
+    /// other effects. A successful start may settle before capture opening begins. The caller's
+    /// cancellation stops only this wait, not the durable operation.
+    /// </remarks>
+    public Task WaitForStartSettlementAsync(CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        Task pending;
+        lock (sync) pending = startSettlement;
+        return pending.WaitAsync(cancellationToken);
+    }
 
     // Internal until SC-016 supplies authoritative UI publication and provider send admission.
     internal AnswerProjectionSnapshot AnswerSnapshot { get { lock (sync) return answerProjection.Snapshot; } }
@@ -97,20 +125,58 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         await commands.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            ThrowIfDisposed();
+            TaskCompletionSource settlement;
             lock (sync)
             {
+                ThrowIfDisposed();
                 if (snapshot.State != SessionLifecycleState.Idle || endRequested || recoveryRequested) return;
+                settlement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                startSettlement = settlement.Task;
                 snapshot = snapshot with { State = SessionLifecycleState.Starting, Capture = SessionCaptureState.Connecting, Error = null };
             }
-            // Resolve the durable write even if a pause or end arrives. A late ambiguous start
-            // must never race an apparent successful finalization.
-            try { await effects.PersistStartAsync(session, CancellationToken.None).ConfigureAwait(false); }
-            catch { await EnterRecoveryAsync().ConfigureAwait(false); return; }
-            lock (sync) { if (pauseRequested || endRequested || recoveryRequested) return; }
+            // Retain one settlement signal even when invocation blocks or ignores cancellation.
+            // Starting the effect on a worker also prevents synchronous effect code from blocking
+            // the caller or escaping the deadline. A timed-out write can still commit later.
+            Task<bool> start;
+            try { start = Task.Run(() => PersistStartAttemptAsync(settlement), CancellationToken.None); }
+            catch
+            {
+                settlement.TrySetResult();
+                await EnterStartRecoveryAsync().ConfigureAwait(false);
+                return;
+            }
+            bool committed;
+            try { committed = await start.WaitAsync(startTimeout, CancellationToken.None).ConfigureAwait(false); }
+            catch (TimeoutException) { await EnterStartRecoveryAsync().ConfigureAwait(false); return; }
+            if (!committed) { await EnterStartRecoveryAsync().ConfigureAwait(false); return; }
+            lock (sync) { if (disposed || pauseRequested || endRequested || recoveryRequested) return; }
             await OpenAsync().ConfigureAwait(false);
         }
         finally { commands.Release(); }
+    }
+
+    private async Task<bool> PersistStartAttemptAsync(TaskCompletionSource settlement)
+    {
+        try
+        {
+            // This is a local recheck, not an atomic store-write admission fence. The effect
+            // implementation must enforce recovery fencing at its actual write boundary.
+            lock (sync) { if (disposed || recoveryRequested) return false; }
+            await effects.PersistStartAsync(session, CancellationToken.None).ConfigureAwait(false);
+            return true;
+        }
+        catch { return false; }
+        finally { settlement.TrySetResult(); }
+    }
+
+    private async Task EnterStartRecoveryAsync()
+    {
+        try { await EnterRecoveryAsync().ConfigureAwait(false); }
+        catch (ObjectDisposedException)
+        {
+            // Disposal may have fenced recovery after the start deadline was observed.
+            lock (sync) { if (!disposed) throw; }
+        }
     }
 
     public async Task ResumeAsync(CancellationToken cancellationToken = default)

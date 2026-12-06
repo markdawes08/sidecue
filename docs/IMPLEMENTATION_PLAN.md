@@ -38,6 +38,7 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Transcript | SC-010D routes two synthetic sources through transcription into the live projection and store. SC-010E exercises Pause and End. SC-010F injects a write failure and checks the bounded unsaved state. SC-010G replaces full-history replay-fence scans with a scoped encrypted-store lookup. SC-010H corrects failed upload settlement. SC-010I corrects zero-duration transcript provenance. | SC-010A/B/C require full SC-003, SC-007, SC-008, SC-009 and G0. SC-010C exercises a real headset, provider interruption and reopen. [Lookup decision](DECISIONS.md#adr-019-local-finalized-segment-lookup) |
 | Dashboard | After SC-010D, SC-011D presents transcript revisions and gaps in the WPF view using a test harness. | SC-011A/B/C require the integrated SC-010 pipeline for diagnostics, controls, responsiveness and export. |
 | Context | SC-014D assembles a bounded request from a frozen synthetic transcript and versioned profile. | SC-014B/C require full SC-008 for integrated evidence assembly and request freezing. SC-008C retains independent clean-Windows verification through SC-004. |
+| Session-start deadline | SC-012D bounds a locally unresolved durable-start wait and exposes a settlement signal. | SC-012A retains actual-store write admission, keyed reconciliation, interruption recovery and original dependencies. [Sequencing decision](DECISIONS.md#adr-024-local-durable-start-deadline) |
 | Generation | After SC-014D, SC-015A normalizes a synthetic response through the production adapter. SC-015B exercises cancellation and retries with a test transport. | SC-015C requires full SC-014, explicit live-test mode, configured credentials and a pinned model. Request scheduling, manual actions and quality checks follow their existing prerequisites. |
 | Answer projection | SC-016A serializes and bounds fenced answer-event projection with synthetic events. | SC-016 retains full SC-014 and SC-015 prerequisites and owns lifecycle, cancellation, priority, durability and actual publication integration. [Sequencing decision](DECISIONS.md#adr-017-local-answer-projection-development) |
 | Generation stream | SC-016B connects one synthetic provider stream to that projection, with bounded cancellation and cleanup. | SC-016 retains full dependencies and owns authoritative lifecycle and UI synchronization, priority and durable outcomes. [Sequencing decision](DECISIONS.md#adr-018-local-generation-stream-pump) |
@@ -427,6 +428,8 @@ Verification and evidence:
 Expected owned areas: `src/Sidecue.Desktop/Views/Diagnostics/`, `src/Sidecue.Desktop/Views/Session/`, `src/Sidecue.Desktop/ViewModels/`, `tests/Sidecue.Ui.Tests/`.
 
 ### SC-012
+
+The standalone [SC-012D start deadline](tasks/SC-012D.md) is an additional prerequisite of SC-012A. The original task remains the integration and acceptance boundary.
 
 **Coordination parent.** Execute one child from [SC-012 work blocks](tasks/SC-012.md). The original obligations below remain the parent completion criteria.
 
