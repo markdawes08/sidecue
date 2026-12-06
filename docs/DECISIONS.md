@@ -219,3 +219,11 @@ SC-014H reads an exact prefix but does not cap retained input. SC-014I fails clo
 The reader uses SQLite `octet_length` on stored columns to measure bytes, including embedded NULs; SQLite documents its behavior in the [core functions reference](https://sqlite.org/lang_corefunc.html#octet_length) and introduced it in [3.43.0](https://www.sqlite.org/releaselog/3_43_0.html). SC-004A recorded the reviewed binary as SQLite 3.54.1; SC-006A must verify the actual packaged binary supports the function. The test checks the reviewed local binary. Limits bound encoded input and record count, not exact managed heap, SQLite native memory or full-index audit time.
 
 Valid larger sessions will fail explicitly until SC-014B implements paged or streaming selection and user-facing capacity handling. This does not satisfy the original long-meeting acceptance, modify stored transcript history, prove clean-Windows compatibility or change gates.
+
+## ADR-037: Bounded local transcript pages
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014I rejects an entire oversized prefix, so SC-014J adds a separately bounded page read as a foundation for long-session context selection. A page has its own consistent transaction and preserves commit order through a fixed cutoff. A full page ends before an over-budget entry; an entry too large to fit alone fails explicitly. The existing all-or-nothing reader remains unchanged.
+
+Separate page reads do not establish one consistent database snapshot for a traversal, including concurrent deletion or recovery. SC-014B must establish traversal consistency, resolve amendments and Clear boundaries, account for omissions and integrate production lifecycle and capacity handling before claiming long-meeting acceptance. No gate, clean-Windows evidence or original acceptance is changed.

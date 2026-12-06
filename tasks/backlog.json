@@ -4291,6 +4291,7 @@
         "SC-014G",
         "SC-014H",
         "SC-014I",
+        "SC-014J",
         "SC-014B",
         "SC-014C"
       ],
@@ -4708,6 +4709,65 @@
       "owner": null
     },
     {
+      "id": "SC-014J",
+      "phase": 2,
+      "title": "Read bounded transcript journal pages at a cutoff",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014I"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Provide an independently bounded exact-cutoff journal page primitive for later long-session selection."
+      ],
+      "acceptance": [
+        "Each page is a contiguous ordered range within the requested cutoff, bounded by entry count and encoded variable-field bytes before payload decoding; an oversized first entry fails with a distinct capacity error and no entries are silently skipped.",
+        "Distinguish absent and future cutoffs, validate cursor and structural integrity, propagate cancellation, and preserve stored history.",
+        "Each page is read consistently in one transaction; no cross-page database snapshot or production traversal guarantee is claimed."
+      ],
+      "validation": [
+        "Use disposable encrypted synthetic stores to cover empty and missing sessions, future and historical cutoff, multiple page boundaries, byte edges and oversized first entry, later writes, cancellation, structural faults, and unchanged history. Run focused tests."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Abstractions/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No integrated page traversal, cross-page consistency, amendment resolution, clear-boundary selection, long-meeting acceptance, provider or UI work."
+      ],
+      "prerequisites": [
+        "SC-014I complete and reviewed local SQLCipher binary available; synthetic data only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014J/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4728,7 +4788,8 @@
         "SC-015G",
         "SC-014G",
         "SC-014H",
-        "SC-014I"
+        "SC-014I",
+        "SC-014J"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4770,7 +4831,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Implement paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Establish a consistent cross-page database view when traversing SC-014J pages, then implement paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],

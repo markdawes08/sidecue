@@ -3,7 +3,9 @@ namespace Sidecue.Application.Abstractions;
 /// <summary>Bounds the number of records and encoded variable fields in one cutoff read.</summary>
 /// <remarks>
 /// These ceilings do not measure exact managed heap use, SQLite native memory, or execution time.
-/// A reader must fail explicitly instead of returning a partial transcript when a limit is exceeded.
+/// A complete-prefix reader must fail explicitly rather than silently return a partial prefix.
+/// A page reader may return a contiguous portion with a cursor for the next page; it must fail
+/// explicitly if the next individual entry cannot fit.
 /// </remarks>
 public sealed record TranscriptCutoffReadLimits
 {

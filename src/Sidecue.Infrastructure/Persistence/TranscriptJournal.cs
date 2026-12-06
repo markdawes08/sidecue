@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text;
 using System.Text.Json;
 using Microsoft.Data.Sqlite;
@@ -34,8 +35,8 @@ internal static class TranscriptJournal
     // Keep this list aligned with every variable-length field fetched by ReadEntry. Applying
     // octet_length directly to each column includes embedded NULs without transferring the
     // potentially large values to managed code during the preflight.
-    internal const string ReadThroughSizesSql = """
-        SELECT COALESCE(octet_length(e.source_id), 0),
+    private const string SelectEntrySizes = """
+        COALESCE(octet_length(e.source_id), 0),
                COALESCE(octet_length(e.event_id), 0),
                COALESCE(octet_length(e.kind), 0),
                COALESCE(octet_length(e.timeline_epoch_id), 0),
@@ -46,8 +47,17 @@ internal static class TranscriptJournal
                COALESCE(octet_length(r.speaker_key), 0),
                COALESCE(octet_length(r.speaker_spans_json), 0),
                COALESCE(octet_length(g.reason), 0)
-        """ + "\n" + EntriesFrom +
+        """;
+
+    internal const string ReadThroughSizesSql = "SELECT " + SelectEntrySizes + "\n" + EntriesFrom +
         "\nWHERE e.session_id = $session AND e.commit_version <= $cutoff ORDER BY e.commit_version;";
+
+    internal const string ReadPageSizesSql = "SELECT e.commit_version, " + SelectEntrySizes + "\n" + EntriesFrom +
+        "\nWHERE e.session_id = $session AND e.commit_version > $after AND e.commit_version <= $cutoff " +
+        "ORDER BY e.commit_version LIMIT $limit;";
+
+    internal const string ReadPageSql = SelectEntries +
+        "\nWHERE e.session_id = $session AND e.commit_version > $after AND e.commit_version <= $end ORDER BY e.commit_version;";
 
     internal const string LookupFinalizedSegmentSql = """
         SELECT EXISTS(
@@ -214,6 +224,116 @@ internal static class TranscriptJournal
             ct.ThrowIfCancellationRequested();
             if (entries.Count != cutoff.Value) throw CorruptHistory();
             var result = new SessionSnapshot(ContractVersion.Current, session, cutoff, entries);
+            transaction.Commit();
+            return result;
+        }
+        catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
+        {
+            throw CorruptHistory();
+        }
+    }
+
+    /// <summary>Reads one bounded ascending page within a single consistent transaction.</summary>
+    internal static TranscriptJournalPage? ReadPage(SqliteConnection connection, SessionId session,
+        TranscriptCommitVersion cutoff, TranscriptCommitVersion after, TranscriptCutoffReadLimits limits, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+            using SqliteCommand version = Command(transaction, "SELECT transcript_version FROM sessions WHERE id = $session;");
+            version.Parameters.AddWithValue("$session", Bytes(session.Value));
+            object? versionValue = version.ExecuteScalar();
+            ct.ThrowIfCancellationRequested();
+            if (versionValue is null)
+            {
+                transaction.Commit();
+                return null;
+            }
+            if (versionValue is not long committed || committed < 0) throw CorruptHistory();
+
+            using (SqliteCommand integrity = Command(transaction, """
+                SELECT COUNT(*), COALESCE(MIN(commit_version), 0), COALESCE(MAX(commit_version), 0)
+                FROM transcript_events WHERE session_id = $session;
+                """))
+            {
+                integrity.Parameters.AddWithValue("$session", Bytes(session.Value));
+                using SqliteDataReader reader = integrity.ExecuteReader();
+                if (!reader.Read()) throw CorruptHistory();
+                long count = reader.GetInt64(0);
+                long first = reader.GetInt64(1);
+                long last = reader.GetInt64(2);
+                if (count != committed || last != committed || first != (committed == 0 ? 0 : 1))
+                    throw CorruptHistory();
+            }
+            ct.ThrowIfCancellationRequested();
+            if (cutoff.Value > committed)
+            {
+                transaction.Commit();
+                return null;
+            }
+
+            long end = after.Value;
+            int measuredEntries = 0;
+            long encodedBytes = 0;
+            using (SqliteCommand sizes = Command(transaction, ReadPageSizesSql))
+            {
+                sizes.Parameters.AddWithValue("$session", Bytes(session.Value));
+                sizes.Parameters.AddWithValue("$after", after.Value);
+                sizes.Parameters.AddWithValue("$cutoff", cutoff.Value);
+                sizes.Parameters.AddWithValue("$limit", limits.MaxEntries);
+                using SqliteDataReader reader = sizes.ExecuteReader();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    long commit = reader.GetInt64(0);
+                    if (commit != end + 1 || commit > cutoff.Value) throw CorruptHistory();
+                    long remaining = limits.MaxEncodedBytes - encodedBytes;
+                    bool overBudget = false;
+                    for (int column = 1; column < reader.FieldCount; column++)
+                    {
+                        long size = reader.GetInt64(column);
+                        if (size < 0) throw CorruptHistory();
+                        if (size > remaining)
+                        {
+                            overBudget = true;
+                            break;
+                        }
+                        remaining -= size;
+                    }
+                    if (overBudget)
+                    {
+                        if (measuredEntries == 0)
+                            throw new TranscriptCutoffLimitExceededException(TranscriptCutoffLimitKind.EncodedBytes);
+                        break;
+                    }
+                    encodedBytes = limits.MaxEncodedBytes - remaining;
+                    end = commit;
+                    measuredEntries++;
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (after.Value < cutoff.Value && measuredEntries == 0) throw CorruptHistory();
+
+            var entries = ImmutableArray.CreateBuilder<CommittedTranscriptEntry>(measuredEntries);
+            using (SqliteCommand command = Command(transaction, ReadPageSql))
+            {
+                command.Parameters.AddWithValue("$session", Bytes(session.Value));
+                command.Parameters.AddWithValue("$after", after.Value);
+                command.Parameters.AddWithValue("$end", end);
+                using SqliteDataReader reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    CommittedTranscriptEntry entry = ReadEntry(reader, session);
+                    if (entry.CommitVersion.Value != after.Value + entries.Count + 1L || entries.Count >= measuredEntries)
+                        throw CorruptHistory();
+                    entries.Add(entry);
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (entries.Count != measuredEntries) throw CorruptHistory();
+            var result = new TranscriptJournalPage(session, cutoff, after, entries.MoveToImmutable());
             transaction.Commit();
             return result;
         }

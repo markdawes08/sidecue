@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-014J adds a bounded ascending local transcript page reader with one transaction per page. The combined page and existing cutoff-store tests passed 13 of 13 on the reviewed local encrypted binary. The reader is not wired into context assembly; SC-014B retains cross-page consistency, selection and long-meeting acceptance. [Page evidence](evidence/SC-014J/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-037-bounded-local-transcript-pages)
+
 SC-014I adds fail-closed local cutoff-read ceilings of 4,096 committed entries and 4 MiB of encoded fields before managed decoding. Application tests passed 236 of 236 and local encrypted-store tests 9 of 9. Larger valid prefixes fail until SC-014B adds paged selection and user-facing handling; packaged SQLite compatibility remains on SC-006A. [Limit evidence](evidence/SC-014I/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-036-cutoff-read-safety-limits)
 
 SC-014H reads the exact requested transcript prefix from the local encrypted store, distinguishing missing sessions from existing empty sessions and checking commit structure. Application tests passed 230 of 230 and focused encrypted-store tests passed 5 of 5 after a corrected fixture. SC-014I now caps prefix entries and encoded fields; later payloads are not audited by this read. [Cutoff evidence](evidence/SC-014H/2026-12-06.md) ? [Sequencing decision](DECISIONS.md#adr-035-local-cutoff-reads)
