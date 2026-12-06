@@ -4286,6 +4286,7 @@
       "children": [
         "SC-014A",
         "SC-014D",
+        "SC-014E",
         "SC-014B",
         "SC-014C"
       ],
@@ -4402,6 +4403,64 @@
       "owner": "codex-root"
     },
     {
+      "id": "SC-014E",
+      "phase": 2,
+      "title": "Fit frozen transcript context with bounded asynchronous counts",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014D",
+        "SC-015B"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Fit an existing immutable transcript-only snapshot using an injected asynchronous whole-request counter and a finite deterministic search.",
+        "Preserve the request identity, pinned profile and configuration, output reserve, citations and omission history while trimming only the supplied evidence."
+      ],
+      "acceptance": [
+        "Only a candidate actually counted within its input budget can succeed; exhausted search and invalid counters fail explicitly without claiming no other subset fits.",
+        "Cancellation returns promptly without running arbitrary counter callbacks on the caller, and one fitter retains its admission until an uncooperative count and its cancellation callbacks have settled.",
+        "Selection, omission arithmetic and retained work are bounded; the input snapshot and stored transcript remain unchanged."
+      ],
+      "validation": [
+        "Use synthetic asynchronous counters to cover exact budget, trimming, nonadditive counts and omission overhead, shuffled evidence, identity, cancellation, uncooperative work and invalid input.",
+        "Run affected application and replay checks and repository validation."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Application.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No live provider, network, store integration or UI. SC-014B/C and SC-016 retain real counter configuration, consent, admission fencing and stale-context integration."
+      ],
+      "prerequisites": [
+        "Completed frozen context and generation counter contracts; use synthetic transcript snapshots and counters."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014E/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4413,7 +4472,8 @@
         "SC-008D",
         "SC-008",
         "SC-014A",
-        "SC-014D"
+        "SC-014D",
+        "SC-014E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4437,7 +4497,7 @@
         "No provider requests, real document retrieval algorithm or automatic suggestions; use supplied evidence through existing seams."
       ],
       "prerequisites": [
-        "Use the verified SC-008 store, SC-014A profile versions, the SC-014D transcript assembler, typed evidence inputs and reviewed model capability configuration."
+        "Use the verified SC-008 store, SC-014A profile versions, the SC-014D transcript assembler, SC-014E fitting path, typed evidence inputs and reviewed model capability configuration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -4457,7 +4517,7 @@
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
         "Preserve source, time and reason provenance for known transcript gaps. SC-014D reports their count as an omission.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
-        "Integrate asynchronous provider-exact counting with bounded context selection or reassembly. SC-015A only rejects an over-budget frozen request; it does not retry with a smaller snapshot."
+        "Integrate SC-014E with a trusted immutable profile and the enabled provider's exact request format and counter. Enforce explicit provider consent, bound repeated transmissions, and fence count/send admission and stale results; SC-015A otherwise rejects over-budget requests."
       ],
       "blockers": [],
       "owner": null

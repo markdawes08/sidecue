@@ -29,6 +29,7 @@ Status applies to a design decision, not to implementation or test completion. T
 | [ADR-023](#adr-023-local-answer-display) | Adopted | Render bounded synthetic answer snapshots in a reusable WPF view | Runtime integration, complete-answer access and physical overlay evidence remain required |
 | [ADR-024](#adr-024-local-durable-start-deadline) | Adopted | Bound an unresolved local durable-start wait while retaining its settlement signal | Real store admission, reconciliation and interruption recovery remain on SC-012A |
 | [ADR-025](#adr-025-local-finalization-deadline) | Adopted | Bound an unresolved local durable-finalization wait while retaining its settlement signal | Real store recovery fencing and reconciliation remain required |
+| [ADR-026](#adr-026-local-asynchronous-context-fitting) | Adopted | Fit frozen transcript requests with bounded synthetic asynchronous counts | Real provider counting, consent and request fencing remain required |
 
 ## ADR-013 Local transcript storage development
 
@@ -109,6 +110,12 @@ SC-012D is a standalone prerequisite of SC-012A. A finite deadline enters recove
 Adopted December 5, 2026. The lifecycle bounds capture drain and, after SC-012D, the initial durable-start wait, but still awaits the returned finalization task without a deadline. A noncooperative synthetic finalization can therefore keep End pending indefinitely. The completed lifecycle and recovery interfaces support a local correction without a real database or provider. [Lifecycle evidence](evidence/SC-007/2026-11-10.md) · [Start deadline evidence](evidence/SC-012D/2026-12-05.md)
 
 SC-012E is a standalone prerequisite of SC-010B and SC-012A. A deadline enters recovery without claiming that an ambiguous write stopped or failed; storage resources and other outstanding effects must remain available until settlement and durable state must be reread. The finalization invocation retains its existing nonblocking admission contract under the recovery fence. SC-010B and SC-012A/B retain their original prerequisites, acceptance and verification. No phase gate, real-environment evidence requirement or user-data migration changes.
+
+## ADR-026 Local asynchronous context fitting
+
+Adopted December 5, 2026. SC-014D builds immutable transcript-only snapshots using a synchronous test counter; SC-015A counts asynchronously with the provider and rejects an oversized request instead of rebuilding it. The completed local contracts support fitting a frozen synthetic snapshot without contacting a provider or changing durable history. [Context evidence](evidence/SC-014D/2026-12-03.md) · [Generation evidence](evidence/SC-015B/2026-12-03.md)
+
+SC-014E is a local child and prerequisite of SC-014B. SC-014B/C and SC-016 retain their original dependencies, acceptance and verification. Actual counting can transmit context, potentially more than once, and needs explicit provider enablement, exact-format/profile matching, send admission and stale-request fencing before integration. Nonadditive counts mean bounded selection cannot claim an optimal subset. No external evidence requirement, phase gate or user-data migration changes.
 
 ## Selections to resolve during implementation
 
