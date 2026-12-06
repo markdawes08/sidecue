@@ -4295,6 +4295,7 @@
         "SC-014K",
         "SC-014L",
         "SC-014M",
+        "SC-014N",
         "SC-014B",
         "SC-014C"
       ],
@@ -4949,6 +4950,66 @@
       "owner": null
     },
     {
+      "id": "SC-014N",
+      "phase": 2,
+      "title": "Fit paged local context with bounded asynchronous counts",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014E",
+        "SC-014M"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Connect paged transcript reduction and pinned profiles to the bounded asynchronous context fitter using synthetic counters."
+      ],
+      "acceptance": [
+        "Retain all bounded eligible evidence in a private unmeasured candidate; return a context snapshot only after the fitter measures it within the request budget. Preserve session, cutoff, Clear, pinned profile, citations, gap and omission information.",
+        "Dispose the read snapshot before any asynchronous counter call; propagate explicit fitted, exhausted, busy and typed counter-failure outcomes, capacity and cancellation without publishing an unmeasured or partial result.",
+        "Bound work and admission, run off caller, and prevent overlapping counter work even when cancellation-ignoring work settles late. Never change stored transcript."
+      ],
+      "validation": [
+        "Test synthetic empty, fitting, trimming, exhaustion, typed failure, invalid profile/cutoff, >4096 amendment commits, disposal-before-count and cancellation/uncooperative admission; include disposable encrypted-store integration at a historical cutoff. Run affected Application and focused Infrastructure checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No real provider, consent, Desktop composition, lifecycle or stale/send fencing, multi-timeline recovery or general long-meeting acceptance."
+      ],
+      "prerequisites": [
+        "SC-014M paged assembler, SC-014E fitter and reviewed local SQLCipher binary; synthetic data and counters only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014N/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4973,7 +5034,8 @@
         "SC-014J",
         "SC-014K",
         "SC-014L",
-        "SC-014M"
+        "SC-014M",
+        "SC-014N"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -5017,7 +5079,7 @@
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
         "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Integrate SC-014M local paged context selection into the production lifecycle and extend it for general long-meeting support and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
-        "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
+        "Integrate SC-014N and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
       "blockers": [],
       "owner": null

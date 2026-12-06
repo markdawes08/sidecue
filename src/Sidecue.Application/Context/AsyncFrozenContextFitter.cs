@@ -47,6 +47,10 @@ public sealed class AsyncFrozenContextFitter
     private readonly int maxAttempts;
     private int busy;
 
+    // A privately owned fitter can still be settling a cancellation after FitAsync has
+    // returned. Let its owner reject new work before reading storage in that interval.
+    internal bool IsBusy => Volatile.Read(ref busy) != 0;
+
     public AsyncFrozenContextFitter(IAsyncTranscriptContextTokenCounter counter, int maxAttempts = MaximumAttempts)
     {
         this.counter = counter ?? throw new ArgumentNullException(nameof(counter));

@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-014N connects local paged transcript context to bounded asynchronous fitting with synthetic counters. Application tests passed 261 of 261 and the focused encrypted-store test passed. Only a measured fitting candidate is returned. Provider consent, runtime integration, lifecycle fencing and general long-meeting acceptance remain on SC-014B/C and SC-016. [Fitting evidence](evidence/SC-014N/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-041-asynchronous-fitting-for-paged-local-context)
+
 SC-014M connects bounded paged transcript reduction and a pinned profile to shared local context selection with a synthetic counter. Application tests passed 255 of 255 and the focused encrypted-store test passed. This path is not wired into Desktop; lifecycle authority, provider consent and general long-meeting support remain on SC-014B/C and SC-016. [Paged context evidence](evidence/SC-014M/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-040-local-context-assembly-from-reduced-pages)
 
 SC-014L reduces pages from one consistent snapshot into bounded latest revisions and gap provenance. Application tests passed 248 of 248 and a focused encrypted-store test passed. SC-014M wires it into local synthetic context assembly; too many distinct or large retained segments still fail explicitly. SC-014B retains integration and general long-meeting acceptance. [Reduction evidence](evidence/SC-014L/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-039-bounded-reduction-of-transcript-pages)

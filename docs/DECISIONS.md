@@ -251,3 +251,11 @@ The reducer bounds retained segments and variable-sized text and speaker/timing 
 SC-014L provides bounded reduced evidence but cannot itself produce a request context. SC-014M connects that input and a pinned profile to the same transcript-only selection and synthetic counting logic used by the full-history path. The reduced input remains distinct from a complete `SessionSnapshot`; the exact session, cutoff and Clear boundary are checked. The snapshot is released before counting.
 
 This local path does not authorize sending data, establish production lifecycle or stale-result fencing, or prove general long-meeting support. Its synchronous counter can be invoked repeatedly and must not be used as a remotely transmitting counter without the consent, cost and admission controls retained by SC-014B/C and SC-016. SC-014L retained-input caps, snapshot deadline and external phase gates remain intact.
+
+## ADR-041: Asynchronous fitting for paged local context
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014M assembles paged context with a synchronous synthetic counter; SC-014E can fit a frozen candidate using a bounded number of asynchronous counts. SC-014N connects those local components using a private, explicitly unmeasured candidate and a pinned profile. Only a candidate measured by the asynchronous fitter can be returned as fitted. The snapshot is released before any counter work.
+
+This synthetic path does not authorize provider transmission or establish lifecycle authority, stale/send fencing, production composition or general long-meeting support. SC-014B/C and SC-016 retain those duties, including bounding remote transmissions and cost. SC-014L input caps, the fitter's limits and all original gates remain intact.
