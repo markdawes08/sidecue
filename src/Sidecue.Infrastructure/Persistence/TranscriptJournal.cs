@@ -12,11 +12,7 @@ internal static class TranscriptJournal
     private static readonly Dictionary<string, GapReason> GapReasons =
         Enum.GetValues<GapReason>().ToDictionary(GapReasonName, StringComparer.Ordinal);
 
-    private const string SelectEntries = """
-        SELECT e.source_id, e.stream_epoch, e.event_id, e.event_sequence, e.commit_version, e.kind,
-               e.timeline_epoch_id, e.start_offset, e.end_offset, e.timing_certainty,
-               coalesce(s.source_segment_id, s.id), r.revision, r.amends_revision, r.timing_ranges_json,
-               CAST(r.text AS BLOB), CAST(r.speaker_key AS BLOB), r.speaker_spans_json, g.reason
+    private const string EntriesFrom = """
         FROM transcript_events e
         LEFT JOIN transcript_segment_revisions r ON (r.session_id, r.source_id, r.stream_epoch, r.event_id, r.kind)
             = (e.session_id, e.source_id, e.stream_epoch, e.event_id, e.kind)
@@ -25,7 +21,32 @@ internal static class TranscriptJournal
             = (e.session_id, e.source_id, e.stream_epoch, e.event_id, e.kind)
         """;
 
+    private const string SelectEntries = """
+        SELECT e.source_id, e.stream_epoch, e.event_id, e.event_sequence, e.commit_version, e.kind,
+               e.timeline_epoch_id, e.start_offset, e.end_offset, e.timing_certainty,
+               coalesce(s.source_segment_id, s.id), r.revision, r.amends_revision, r.timing_ranges_json,
+               CAST(r.text AS BLOB), CAST(r.speaker_key AS BLOB), r.speaker_spans_json, g.reason
+        """ + "\n" + EntriesFrom;
+
     internal const string ReadThroughSql = SelectEntries +
+        "\nWHERE e.session_id = $session AND e.commit_version <= $cutoff ORDER BY e.commit_version;";
+
+    // Keep this list aligned with every variable-length field fetched by ReadEntry. Applying
+    // octet_length directly to each column includes embedded NULs without transferring the
+    // potentially large values to managed code during the preflight.
+    internal const string ReadThroughSizesSql = """
+        SELECT COALESCE(octet_length(e.source_id), 0),
+               COALESCE(octet_length(e.event_id), 0),
+               COALESCE(octet_length(e.kind), 0),
+               COALESCE(octet_length(e.timeline_epoch_id), 0),
+               COALESCE(octet_length(e.timing_certainty), 0),
+               COALESCE(octet_length(s.source_segment_id), octet_length(s.id), 0),
+               COALESCE(octet_length(r.timing_ranges_json), 0),
+               COALESCE(octet_length(r.text), 0),
+               COALESCE(octet_length(r.speaker_key), 0),
+               COALESCE(octet_length(r.speaker_spans_json), 0),
+               COALESCE(octet_length(g.reason), 0)
+        """ + "\n" + EntriesFrom +
         "\nWHERE e.session_id = $session AND e.commit_version <= $cutoff ORDER BY e.commit_version;";
 
     internal const string LookupFinalizedSegmentSql = """
@@ -103,11 +124,11 @@ internal static class TranscriptJournal
     /// <summary>Reads one exact prefix while auditing structural versions over the entire session.</summary>
     /// <remarks>
     /// Payloads after the requested cutoff are deliberately not decoded. This is not a
-    /// substitute for the full-history read at session open or recovery, and it does not
-    /// impose a fixed resource limit on the requested prefix.
+    /// substitute for the full-history read at session open or recovery. Limits constrain
+    /// the entry count and encoded variable fields, not exact managed or native memory.
     /// </remarks>
     internal static SessionSnapshot? ReadThrough(SqliteConnection connection, SessionId session,
-        TranscriptCommitVersion cutoff, CancellationToken ct)
+        TranscriptCommitVersion cutoff, TranscriptCutoffReadLimits limits, CancellationToken ct)
     {
         try
         {
@@ -146,6 +167,35 @@ internal static class TranscriptJournal
                 transaction.Commit();
                 return null;
             }
+
+            if (cutoff.Value > limits.MaxEntries)
+                throw new TranscriptCutoffLimitExceededException(TranscriptCutoffLimitKind.EntryCount);
+
+            // Measure every row before decoding any payload. The snapshot is not returned at
+            // all when the budget is exceeded; no committed evidence is dropped or changed.
+            long encodedBytes = 0;
+            long measuredEntries = 0;
+            using (SqliteCommand sizes = Command(transaction, ReadThroughSizesSql))
+            {
+                sizes.Parameters.AddWithValue("$session", Bytes(session.Value));
+                sizes.Parameters.AddWithValue("$cutoff", cutoff.Value);
+                using SqliteDataReader reader = sizes.ExecuteReader();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    if (++measuredEntries > cutoff.Value) throw CorruptHistory();
+                    for (int column = 0; column < reader.FieldCount; column++)
+                    {
+                        long size = reader.GetInt64(column);
+                        if (size < 0) throw CorruptHistory();
+                        if (size > limits.MaxEncodedBytes - encodedBytes)
+                            throw new TranscriptCutoffLimitExceededException(TranscriptCutoffLimitKind.EncodedBytes);
+                        encodedBytes += size;
+                    }
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (measuredEntries != cutoff.Value) throw CorruptHistory();
 
             var entries = new List<CommittedTranscriptEntry>();
             using (SqliteCommand command = Command(transaction, ReadThroughSql))

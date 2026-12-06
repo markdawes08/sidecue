@@ -51,13 +51,15 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
         return Enqueue(connection => TranscriptJournal.Read(connection, id, ct), ct);
     }
 
-    public Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff, CancellationToken cancellationToken)
+    public Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff,
+        TranscriptCutoffReadLimits limits, CancellationToken cancellationToken)
     {
         if (session.Value == Guid.Empty)
         {
             throw new ArgumentException("A session identity is required.", nameof(session));
         }
-        return Enqueue(connection => TranscriptJournal.ReadThrough(connection, session, cutoff, cancellationToken), cancellationToken);
+        ArgumentNullException.ThrowIfNull(limits);
+        return Enqueue(connection => TranscriptJournal.ReadThrough(connection, session, cutoff, limits, cancellationToken), cancellationToken);
     }
 
     public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)

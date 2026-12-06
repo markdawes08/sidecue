@@ -2213,7 +2213,7 @@
       },
         "evidence": [],
         "follow_ups": [
-          "Include SQLCipher and OpenSSL notices and verify the exact installed DLL and its directory are protected from untrusted modification; source-tree ACLs do not prove package security.",
+          "Include SQLCipher and OpenSSL notices and verify the exact installed DLL and its directory are protected from untrusted modification; source-tree ACLs do not prove package security. Verify that the selected native SQLite build supports the octet_length function used by SC-014I.",
           "Select and verify the exact DLL to package. SC-004E has a separate locally tested candidate; if selected, review its build record and update the loader pin with the affected storage checks. For a further rebuild, use the SC-004E recipe and run the canary on its exact output."
         ],
         "blockers": [],
@@ -4290,6 +4290,7 @@
         "SC-014F",
         "SC-014G",
         "SC-014H",
+        "SC-014I",
         "SC-014B",
         "SC-014C"
       ],
@@ -4645,6 +4646,68 @@
       "owner": null
     },
     {
+      "id": "SC-014I",
+      "phase": 2,
+      "title": "Bound local cutoff-read input before decoding",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014H"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Add fail-closed entry and encoded-payload limits to local transcript cutoff reads before managed payload decoding."
+      ],
+      "acceptance": [
+        "Requests exceeding 4096 committed entries or 4 MiB of selected encoded variable fields fail with a distinct content-free capacity error, without returning a partial snapshot or changing durable history.",
+        "Valid requests at the configured limits, missing or future cutoffs, cancellation, session identity and structural integrity preserve their documented behavior.",
+        "SQLite preflight accounts for each variable-length field decoded from the requested prefix, including embedded NULs, before managed payload materialization; no exact total heap, native memory or time bound is claimed."
+      ],
+      "validation": [
+        "Use small valid configured limits to exercise exact and one-over entry/byte edges, Unicode and embedded NUL text, metadata and oversized malformed content, and verify no silent record loss or corruption classification.",
+        "Verify octet_length against the reviewed local SQLCipher build, test actual encrypted-store paths and affected Application behavior; run focused checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Abstractions/",
+        "src/Sidecue.Application/Context/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No paged or streaming selection, production composition, live provider, lifecycle send/stale fencing, clean-Windows certification or claim of full long-meeting acceptance."
+      ],
+      "prerequisites": [
+        "SC-014H exact-cutoff path is complete and reviewed local SQLCipher test binary is available. Use synthetic data."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014I/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4664,7 +4727,8 @@
         "SC-015F",
         "SC-015G",
         "SC-014G",
-        "SC-014H"
+        "SC-014H",
+        "SC-014I"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4706,7 +4770,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Add fixed entry and payload bounds or a paged selection design before treating long-session reads as resource bounded.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Implement paged or streaming context selection and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],

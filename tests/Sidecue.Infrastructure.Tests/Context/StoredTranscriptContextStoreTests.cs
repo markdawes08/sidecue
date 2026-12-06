@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using Microsoft.Data.Sqlite;
+using Sidecue.Application.Abstractions;
 using Sidecue.Application.Context;
 using Sidecue.Core.Contracts;
 using Sidecue.Infrastructure.Persistence;
@@ -100,40 +101,132 @@ public sealed class StoredTranscriptContextStoreTests
         await using (SqliteSessionStore store = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct))
         {
             var missing = new SessionId(Id(80));
-            Assert.Null(await store.ReadThroughAsync(missing, new TranscriptCommitVersion(0), ct));
-            var empty = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(0), ct));
+            Assert.Null(await store.ReadThroughAsync(missing, new TranscriptCommitVersion(0), TranscriptCutoffReadLimits.Default, ct));
+            var empty = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(0), TranscriptCutoffReadLimits.Default, ct));
             Assert.Equal(0, empty.CommitVersion.Value);
             Assert.Empty(empty.Entries);
-            Assert.Null(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), ct));
+            Assert.Null(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
 
             await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(1, 101, 1, 5, "Synthetic first")), ct);
             await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current,
                 new TranscriptGap(Header(2), Interval(5, 7), GapReason.QueueOverflow, TimingCertainty.Estimated)), ct);
             await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(3, 103, 8, 10, "Synthetic later")), ct);
-            var first = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), ct));
+            var first = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
             Assert.Equal(1, first.CommitVersion.Value);
             Assert.Equal("Synthetic first", Assert.IsType<FinalSegment>(Assert.Single(first.Entries).Write.Event).Text);
-            var latest = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(3), ct));
+            var latest = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(3), TranscriptCutoffReadLimits.Default, ct));
             Assert.Equal(new long[] { 1, 2, 3 }, latest.Entries.Select(entry => entry.CommitVersion.Value));
             Assert.IsType<TranscriptGap>(latest.Entries[1].Write.Event);
-            Assert.Null(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(4), ct));
+            Assert.Null(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(4), TranscriptCutoffReadLimits.Default, ct));
             Assert.Equal(3, (await store.ReadSessionAsync(Session, ct)).Entries.Length);
             using var cancelled = new CancellationTokenSource();
             cancelled.Cancel();
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), cancelled.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, cancelled.Token));
         }
         using SqliteConnection connection = database.Store.OpenExistingTranscriptStore(AppVersion, ct);
-        using SqliteCommand command = connection.CreateCommand();
-        command.CommandText = "EXPLAIN QUERY PLAN " + TranscriptJournal.ReadThroughSql;
-        command.Parameters.AddWithValue("$session", Session.Value.ToByteArray(bigEndian: true));
-        command.Parameters.AddWithValue("$cutoff", 1L);
-        using SqliteDataReader reader = command.ExecuteReader();
-        var steps = new List<string>();
-        while (reader.Read()) steps.Add(reader.GetString(3));
-        Assert.Contains(steps, step => step.Contains("SEARCH e", StringComparison.OrdinalIgnoreCase) &&
-            step.Contains("INDEX", StringComparison.OrdinalIgnoreCase) &&
-            step.Contains("session_id", StringComparison.OrdinalIgnoreCase) &&
-            step.Contains("commit_version", StringComparison.OrdinalIgnoreCase));
+        foreach (string sql in new[] { TranscriptJournal.ReadThroughSql, TranscriptJournal.ReadThroughSizesSql })
+        {
+            using SqliteCommand command = connection.CreateCommand();
+            command.CommandText = "EXPLAIN QUERY PLAN " + sql;
+            command.Parameters.AddWithValue("$session", Session.Value.ToByteArray(bigEndian: true));
+            command.Parameters.AddWithValue("$cutoff", 1L);
+            using SqliteDataReader reader = command.ExecuteReader();
+            var steps = new List<string>();
+            while (reader.Read()) steps.Add(reader.GetString(3));
+            Assert.Contains(steps, step => step.Contains("SEARCH e", StringComparison.OrdinalIgnoreCase) &&
+                step.Contains("INDEX", StringComparison.OrdinalIgnoreCase) &&
+                step.Contains("session_id", StringComparison.OrdinalIgnoreCase) &&
+                step.Contains("commit_version", StringComparison.OrdinalIgnoreCase));
+        }
+    }
+
+    [SqlCipherFact]
+    public async Task CutoffEntryLimitPreservesHistoryAndUnavailableCutoffs()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var database = new EncryptedTestDatabase();
+        await SeedThreeEventsAsync(database, ct);
+        await using SqliteSessionStore store = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
+        var limits = new TranscriptCutoffReadLimits(2, TranscriptCutoffReadLimits.MaximumEncodedBytes);
+
+        var exact = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(2), limits, ct));
+        Assert.Equal(new long[] { 1, 2 }, exact.Entries.Select(entry => entry.CommitVersion.Value));
+        var error = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            store.ReadThroughAsync(Session, new TranscriptCommitVersion(3), limits, ct));
+        Assert.Equal(TranscriptCutoffLimitKind.EntryCount, error.Kind);
+        Assert.Null(await store.ReadThroughAsync(new SessionId(Id(80)), new TranscriptCommitVersion(3), limits, ct));
+        Assert.Null(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(4), limits, ct));
+        Assert.Equal(new long[] { 1, 2, 3 }, (await store.ReadSessionAsync(Session, ct)).Entries.Select(entry => entry.CommitVersion.Value));
+    }
+
+    [SqlCipherFact]
+    public async Task CutoffByteLimitCountsUtf8AndEmbeddedNulExactly()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var database = new EncryptedTestDatabase();
+        Initialize(database, ct);
+        using (SqliteConnection connection = database.Store.OpenExistingTranscriptStore(AppVersion, ct))
+        using (SqliteCommand command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT octet_length('A' || char(0) || char(8364));";
+            Assert.Equal(5L, (long)command.ExecuteScalar()!);
+        }
+        await using SqliteSessionStore store = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
+        await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(1, 101, 1, 5, "A\0\u20ac")), ct);
+        await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(2, 102, 10, 15, new string('z', 256))), ct);
+
+        // Four 16-byte identities, "final", "exact", "[[1,5]]", and five UTF-8 text bytes.
+        const long bytes = 4 * 16 + 5 + 5 + 7 + 5;
+        var exact = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), new TranscriptCutoffReadLimits(1, bytes), ct));
+        Assert.Equal("A\0\u20ac", Assert.IsType<FinalSegment>(Assert.Single(exact.Entries).Write.Event).Text);
+        var error = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), new TranscriptCutoffReadLimits(1, bytes - 1), ct));
+        Assert.Equal(TranscriptCutoffLimitKind.EncodedBytes, error.Kind);
+        SessionSnapshot persisted = await store.ReadSessionAsync(Session, ct);
+        Assert.Equal(2, persisted.Entries.Length);
+        Assert.Equal("A\0\u20ac", Assert.IsType<FinalSegment>(persisted.Entries[0].Write.Event).Text);
+    }
+
+    [SqlCipherFact]
+    public async Task CutoffByteLimitIncludesTimingMetadata()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var database = new EncryptedTestDatabase();
+        Initialize(database, ct);
+        await using SqliteSessionStore store = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
+        var intervals = Enumerable.Range(0, 32).Select(index => Interval(index * 2, index * 2 + 1)).ToArray();
+        var segment = new FinalSegment(Header(1), new SegmentId(Id(101)), new SegmentRevision(1), intervals, TimingCertainty.Exact, "x");
+        await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, segment), ct);
+
+        var error = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), new TranscriptCutoffReadLimits(1, 128), ct));
+        Assert.Equal(TranscriptCutoffLimitKind.EncodedBytes, error.Kind);
+        var restored = Assert.IsType<SessionSnapshot>(await store.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
+        Assert.Equal(32, Assert.IsType<FinalSegment>(Assert.Single(restored.Entries).Write.Event).Intervals.Length);
+    }
+
+    [SqlCipherFact]
+    public async Task OversizedMalformedPayloadFailsCapacityBeforeDecoding()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var database = new EncryptedTestDatabase();
+        Initialize(database, ct);
+        await using (SqliteSessionStore store = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct))
+            await store.CommitTranscriptAsync(new TranscriptWrite(ContractVersion.Current, Final(1, 101, 1, 5, "synthetic")), ct);
+        using (SqliteConnection connection = database.Store.OpenExistingTranscriptStore(AppVersion, ct))
+        using (SqliteCommand command = connection.CreateCommand())
+        {
+            command.CommandText = "UPDATE transcript_segment_revisions SET text = CAST(x'80' AS TEXT), speaker_key = $speaker WHERE event_id = $event;";
+            command.Parameters.AddWithValue("$speaker", new string('s', 512));
+            command.Parameters.AddWithValue("$event", Id(201).ToByteArray(bigEndian: true));
+            Assert.Equal(1, command.ExecuteNonQuery());
+        }
+        await using SqliteSessionStore reopened = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
+        var error = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), new TranscriptCutoffReadLimits(1, 128), ct));
+        Assert.Equal(TranscriptCutoffLimitKind.EncodedBytes, error.Kind);
+        await Assert.ThrowsAsync<EncryptedDatabaseException>(() =>
+            reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
     }
 
     [SqlCipherFact]
@@ -150,7 +243,7 @@ public sealed class StoredTranscriptContextStoreTests
             Assert.Equal(1, command.ExecuteNonQuery());
         }
         await using SqliteSessionStore reopened = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
-        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), ct));
+        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
     }
 
     [SqlCipherFact]
@@ -167,7 +260,7 @@ public sealed class StoredTranscriptContextStoreTests
             Assert.Equal(1, command.ExecuteNonQuery());
         }
         await using SqliteSessionStore reopened = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
-        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), ct));
+        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
     }
 
     private static async Task SeedThreeEventsAsync(EncryptedTestDatabase database, CancellationToken ct)
@@ -199,9 +292,9 @@ public sealed class StoredTranscriptContextStoreTests
             Assert.Equal(1, command.ExecuteNonQuery());
         }
         await using SqliteSessionStore reopened = await SqliteSessionStore.OpenAsync(database.Store, AppVersion, createNew: false, ct);
-        var first = Assert.IsType<SessionSnapshot>(await reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), ct));
+        var first = Assert.IsType<SessionSnapshot>(await reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(1), TranscriptCutoffReadLimits.Default, ct));
         Assert.Equal("Synthetic first", Assert.IsType<FinalSegment>(Assert.Single(first.Entries).Write.Event).Text);
-        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(2), ct));
+        await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadThroughAsync(Session, new TranscriptCommitVersion(2), TranscriptCutoffReadLimits.Default, ct));
         await Assert.ThrowsAsync<EncryptedDatabaseException>(() => reopened.ReadSessionAsync(Session, ct));
     }
 

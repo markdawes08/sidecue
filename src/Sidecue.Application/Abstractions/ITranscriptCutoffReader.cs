@@ -9,10 +9,12 @@ namespace Sidecue.Application.Abstractions;
 /// complete contiguous prefix through the cutoff. Structurally inconsistent history or a
 /// malformed prefix fails explicitly.
 /// Later payloads are not audited; full-history integrity checks remain necessary when opening
-/// or recovering a session. Prefix size and individual payload sizes are not bounded here.
+/// or recovering a session. The reader enforces the supplied entry and encoded-input limits
+/// before decoding and must fail rather than return an incomplete prefix. The limits do not
+/// bound exact managed or native memory use or the time spent auditing session metadata.
 /// </remarks>
 public interface ITranscriptCutoffReader
 {
     Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff,
-        CancellationToken cancellationToken);
+        TranscriptCutoffReadLimits limits, CancellationToken cancellationToken);
 }

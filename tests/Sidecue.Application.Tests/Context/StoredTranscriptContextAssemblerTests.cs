@@ -149,6 +149,45 @@ public sealed class StoredTranscriptContextAssemblerTests
         Assert.Empty((await assembler.BuildAsync(Request(0), TestContext.Current.CancellationToken)).Transcript);
     }
 
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(4097, 1)]
+    [InlineData(1, 0)]
+    [InlineData(1, 4194305)]
+    public void RejectsInvalidReadLimits(int entries, long encodedBytes)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new TranscriptCutoffReadLimits(entries, encodedBytes));
+    }
+
+    [Fact]
+    public async Task ForwardsReadLimitsAndPropagatesCapacityFailure()
+    {
+        var limits = new TranscriptCutoffReadLimits(2, 128);
+        var capacity = new TranscriptCutoffLimitExceededException(TranscriptCutoffLimitKind.EncodedBytes);
+        var store = new SessionStore((_, _, _) => Task.FromException<SessionSnapshot?>(capacity));
+        var profiles = new ProfileStore((_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile)));
+        var assembler = new StoredTranscriptContextAssembler(store, profiles, new Counter(), limits);
+
+        var actual = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            assembler.BuildAsync(Request(0), TestContext.Current.CancellationToken));
+        Assert.Same(capacity, actual);
+        Assert.Equal(TranscriptCutoffLimitKind.EncodedBytes, actual.Kind);
+        Assert.Same(limits, store.LastLimits);
+    }
+
+    [Fact]
+    public async Task RejectsAReaderThatReturnsMoreEntriesThanItsLimit()
+    {
+        var history = Snapshot(Session, Entry(1, Final(1, "synthetic first")), Entry(2, Final(2, "synthetic second")));
+        var store = new SessionStore((_, _, _) => Task.FromResult<SessionSnapshot?>(history));
+        var profiles = new ProfileStore((_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile)));
+        var assembler = new StoredTranscriptContextAssembler(store, profiles, new Counter(), new TranscriptCutoffReadLimits(1, 4096));
+
+        var error = await Assert.ThrowsAsync<TranscriptCutoffLimitExceededException>(() =>
+            assembler.BuildAsync(Request(2), TestContext.Current.CancellationToken));
+        Assert.Equal(TranscriptCutoffLimitKind.EntryCount, error.Kind);
+    }
+
     [Fact]
     public async Task PreCancelledCallDoesNotEnterStores()
     {
@@ -199,8 +238,13 @@ public sealed class StoredTranscriptContextAssemblerTests
         : ITranscriptCutoffReader
     {
         public Func<SessionId, TranscriptCommitVersion, CancellationToken, Task<SessionSnapshot?>> Read { get; set; } = read;
-        public Task<SessionSnapshot?> ReadThroughAsync(SessionId id, TranscriptCommitVersion cutoff, CancellationToken ct) =>
-            Read(id, cutoff, ct);
+        public TranscriptCutoffReadLimits? LastLimits { get; private set; }
+        public Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff,
+            TranscriptCutoffReadLimits limits, CancellationToken cancellationToken)
+        {
+            LastLimits = limits;
+            return Read(session, cutoff, cancellationToken);
+        }
     }
 
     private sealed class ProfileStore(Func<ProfileVersionId, CancellationToken, Task<AssistanceProfileVersion?>> read) : IAssistanceProfileStore

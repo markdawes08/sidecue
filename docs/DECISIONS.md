@@ -208,4 +208,14 @@ At SC-014G, the store read full history before slicing and could not distinguish
 
 SC-014G reads all committed transcript payloads before selecting a cutoff and cannot distinguish an absent session from an empty one. SC-014H introduces an exact-prefix reader and connects it to the local assembler. One transaction checks session existence, indexed structural count and latest commit, and reads only the requested payload prefix. It does not inspect later payloads; SC-010B retains full-history integrity checks on open and recovery.
 
-This changes the assembler's store interface and requires consumers to rebuild, without a schema migration. Prefix size and individual payload sizes remain uncapped, so SC-014B retains fixed memory limits or a paged selection design. Production lifecycle authority, consent, stale/send fencing, clean-Windows evidence and original parent/gate requirements remain unchanged.
+This changes the assembler's store interface and requires consumers to rebuild, without a schema migration. At SC-014H, prefix size and payload sizes remained uncapped. SC-014I subsequently adds fail-closed ceilings; SC-014B retains a paged or streaming selection design for larger sessions. Production lifecycle authority, consent, stale/send fencing, clean-Windows evidence and original parent/gate requirements remain unchanged.
+
+## ADR-036: Cutoff-read safety limits
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014H reads an exact prefix but does not cap retained input. SC-014I fails closed above 4,096 entries or 4 MiB of encoded variable fields, using lower caller-supplied limits when requested. It does not truncate durable records or describe an oversized valid session as corrupt. The entry cap aligns with SC-014E's fitter entry limit; the initial byte cap is a conservative local safety ceiling, not a measured performance target.
+
+The reader uses SQLite `octet_length` on stored columns to measure bytes, including embedded NULs; SQLite documents its behavior in the [core functions reference](https://sqlite.org/lang_corefunc.html#octet_length) and introduced it in [3.43.0](https://www.sqlite.org/releaselog/3_43_0.html). SC-004A recorded the reviewed binary as SQLite 3.54.1; SC-006A must verify the actual packaged binary supports the function. The test checks the reviewed local binary. Limits bound encoded input and record count, not exact managed heap, SQLite native memory or full-index audit time.
+
+Valid larger sessions will fail explicitly until SC-014B implements paged or streaming selection and user-facing capacity handling. This does not satisfy the original long-meeting acceptance, modify stored transcript history, prove clean-Windows compatibility or change gates.
