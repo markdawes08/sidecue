@@ -235,3 +235,11 @@ Separate page reads do not establish one consistent database snapshot for a trav
 SC-014J pages use separate transactions, which cannot alone prove a consistent traversal. SC-014K adds a separately keyed read connection and a single transaction for each admitted page snapshot, keeping it off the serialized transcript writer. SQLite [documents WAL read snapshots and checkpoint interaction](https://www.sqlite.org/wal.html#concurrency); readers can retain WAL pages, so snapshot admission and lifetime must be bounded and cleanup automatic. A deferred transaction only acquires its read view on first access, as described in the [transaction documentation](https://www.sqlite.org/lang_transaction.html).
 
 The deadline prevents further use and initiates cleanup, but a native database operation already in progress may delay disposal; it is not a hard upper bound on I/O or WAL size. This primitive is not wired into context assembly. SC-014B retains traversal integration, selection, amendments, Clear, omission accounting, lifecycle authority and original long-meeting acceptance. Clean-Windows evidence and all gates remain unchanged.
+
+## ADR-039: Bounded reduction of transcript pages
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014K makes a consistent paged read possible, but the existing context assembler requires the complete committed prefix in memory. SC-014L reduces one snapshot into the latest scoped revisions and bounded gap provenance while retaining original commit IDs, exact cutoff and Clear boundary. Its reduced result is a separate type; it must never be presented as a full `SessionSnapshot`. Latest revisions are resolved before Clear filtering so an older revision cannot reappear.
+
+The reducer bounds retained segments and variable-sized text and speaker/timing metadata, and fails explicitly when capacity is exceeded. A single bounded page coexists with the projection; total scanned input, exact heap, SQLite native memory and execution time are not bounded by those retained-input limits. Amendment-heavy histories may exceed 4,096 commits while still fitting, but valid histories with too many distinct or large retained segments still fail. SC-014B retains assembly integration, lifecycle fencing, consent and general long-meeting acceptance; all gates remain unchanged.
