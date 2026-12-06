@@ -75,13 +75,13 @@ public sealed class OpenAiFittedContextTests
         var configured = Provider(profile, transport, supportsSchema: true);
         var snapshot = Snapshot(Generation, 1);
         var altered = Profile(behavior: "Different synthetic behavior"); // Same ID and model, different actual instructions.
-        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+        await Assert.ThrowsAsync<ContextTokenCountException>(() =>
             configured.ContextCounter.CountInputTokensAsync(snapshot, altered, TestContext.Current.CancellationToken));
         var otherModel = GenerationFor("openai", "other-model");
-        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+        await Assert.ThrowsAsync<ContextTokenCountException>(() =>
             configured.ContextCounter.CountInputTokensAsync(Snapshot(otherModel, 1), profile, TestContext.Current.CancellationToken));
         var withoutSchemaCapability = Provider(profile, transport, supportsSchema: false);
-        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+        await Assert.ThrowsAsync<ContextTokenCountException>(() =>
             withoutSchemaCapability.ContextCounter.CountInputTokensAsync(snapshot, profile, TestContext.Current.CancellationToken));
         Assert.Equal(0, transport.CountCalls);
         Assert.Equal(0, transport.StreamCalls);
@@ -93,12 +93,12 @@ public sealed class OpenAiFittedContextTests
         var transport = new SyntheticTransport((_, _, _) => Task.FromResult(1));
         var profile = Profile();
         var configured = Provider(profile, transport, supportsSchema: true);
-        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+        await Assert.ThrowsAsync<ContextTokenCountException>(() =>
             configured.ContextCounter.CountInputTokensAsync(Snapshot(Generation, 0, templateVersion: 999), profile,
                 TestContext.Current.CancellationToken));
         var invalidProfile = Profile(schema: "synthetic-invalid-schema");
         var invalidProvider = Provider(invalidProfile, transport, supportsSchema: true);
-        await Assert.ThrowsAsync<OpenAiTransportException>(() =>
+        await Assert.ThrowsAsync<ContextTokenCountException>(() =>
             invalidProvider.ContextCounter.CountInputTokensAsync(Snapshot(Generation, 0), invalidProfile,
                 TestContext.Current.CancellationToken));
         Assert.Equal(0, transport.CountCalls);
@@ -116,7 +116,14 @@ public sealed class OpenAiFittedContextTests
         ContextFitResult result = await new AsyncFrozenContextFitter(configured.ContextCounter)
             .FitAsync(snapshot, profile, TestContext.Current.CancellationToken);
         Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.Equal(EventErrorCategory.ProviderUnavailable, result.Error);
+        Assert.Null(result.Snapshot);
         Assert.DoesNotContain("synthetic-private-content", result.ToString(), StringComparison.Ordinal);
+        var error = await Assert.ThrowsAsync<ContextTokenCountException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(snapshot, profile, TestContext.Current.CancellationToken));
+        Assert.Equal(EventErrorCategory.ProviderUnavailable, error.Category);
+        Assert.Null(error.InnerException);
+        Assert.DoesNotContain("synthetic-private-content", error.ToString(), StringComparison.Ordinal);
         using var cancelled = new CancellationTokenSource();
         cancelled.Cancel();
         int priorCalls = transport.CountCalls;
@@ -124,6 +131,51 @@ public sealed class OpenAiFittedContextTests
             configured.ContextCounter.CountInputTokensAsync(snapshot, profile, cancelled.Token));
         Assert.Equal(priorCalls, transport.CountCalls);
         Assert.Equal(0, transport.StreamCalls);
+    }
+
+    [Theory]
+    [InlineData(EventErrorCategory.ProviderAuthentication)]
+    [InlineData(EventErrorCategory.ProviderRateLimit)]
+    [InlineData(EventErrorCategory.ProviderTimeout)]
+    [InlineData(EventErrorCategory.ProviderUnavailable)]
+    [InlineData(EventErrorCategory.ProtocolConflict)]
+    [InlineData(EventErrorCategory.UnsupportedCapability)]
+    [InlineData(EventErrorCategory.ContextLimitExceeded)]
+    public async Task TypedTransportFailuresSurviveCountingAndFitting(EventErrorCategory category)
+    {
+        var profile = Profile();
+        var snapshot = Snapshot(Generation, 1);
+        var transport = new SyntheticTransport((_, _, _) =>
+            Task.FromException<int>(new OpenAiTransportException(category)));
+        var configured = Provider(profile, transport, supportsSchema: true);
+
+        var directError = await Assert.ThrowsAsync<ContextTokenCountException>(() =>
+            configured.ContextCounter.CountInputTokensAsync(snapshot, profile, TestContext.Current.CancellationToken));
+        Assert.Equal(category, directError.Category);
+        Assert.Null(directError.InnerException);
+        Assert.DoesNotContain("Synthetic transcript", directError.ToString(), StringComparison.Ordinal);
+
+        ContextFitResult result = await new AsyncFrozenContextFitter(configured.ContextCounter)
+            .FitAsync(snapshot, profile, TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.Equal(category, result.Error);
+        Assert.Null(result.Snapshot);
+        Assert.DoesNotContain("Synthetic transcript", result.ToString(), StringComparison.Ordinal);
+        Assert.Equal(2, transport.CountCalls);
+        Assert.Equal(0, transport.StreamCalls);
+    }
+
+    [Fact]
+    public async Task NegativeTransportCountIsProtocolConflict()
+    {
+        var profile = Profile();
+        var transport = new SyntheticTransport((_, _, _) => Task.FromResult(-1));
+        var configured = Provider(profile, transport, supportsSchema: true);
+        ContextFitResult result = await new AsyncFrozenContextFitter(configured.ContextCounter)
+            .FitAsync(Snapshot(Generation, 0), profile, TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.Equal(EventErrorCategory.ProtocolConflict, result.Error);
+        Assert.Null(result.Snapshot);
     }
 
     [Fact]

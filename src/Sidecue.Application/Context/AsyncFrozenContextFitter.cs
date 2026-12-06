@@ -19,6 +19,9 @@ public enum ContextFitOutcome { Fitted, Exhausted, Busy, CounterFailed }
 /// <summary>A content-free result; a snapshot exists only for a measured fitting candidate.</summary>
 public sealed record ContextFitResult(ContextFitOutcome Outcome, ContextSnapshot? Snapshot = null)
 {
+    /// <summary>The content-free error category when counting failed; otherwise null.</summary>
+    public EventErrorCategory? Error { get; init; }
+
     public override string ToString() => $"ContextFitResult {{ Outcome = {Outcome} }}";
 }
 
@@ -110,13 +113,19 @@ public sealed class AsyncFrozenContextFitter
             callerToken.ThrowIfCancellationRequested();
             int count;
             try { count = await counter.CountInputTokensAsync(candidate, profile, counterToken).ConfigureAwait(false); }
+            catch (ContextTokenCountException error)
+            {
+                callerToken.ThrowIfCancellationRequested();
+                return new ContextFitResult(ContextFitOutcome.CounterFailed) { Error = error.Category };
+            }
             catch (Exception error) when (IsOperational(error))
             {
                 callerToken.ThrowIfCancellationRequested();
-                return new ContextFitResult(ContextFitOutcome.CounterFailed);
+                return new ContextFitResult(ContextFitOutcome.CounterFailed) { Error = EventErrorCategory.ProviderUnavailable };
             }
             callerToken.ThrowIfCancellationRequested();
-            if (count < 0) return new ContextFitResult(ContextFitOutcome.CounterFailed);
+            if (count < 0)
+                return new ContextFitResult(ContextFitOutcome.CounterFailed) { Error = EventErrorCategory.ProtocolConflict };
             if (count <= snapshot.Request.Budget.InputTokens)
                 return new ContextFitResult(ContextFitOutcome.Fitted, candidate);
             if (attempt == maxAttempts - 1 || (retained == 0 && !retainProvisional)) break;

@@ -145,3 +145,11 @@ The owner has not asked this package to publish a repository, purchase infrastru
 SC-000's reviewed build/test versions and exact CI pins are recorded in [DEPENDENCIES.md](DEPENDENCIES.md). Native/provider selections remain with their owning tasks. The initial static shell postpones the MVVM toolkit dependency until changing UI state needs it; the selected architecture is unchanged.
 
 The pinned comparison revisions and official references are in [Architecture_v0.1.txt](../source/Architecture_v0.1.txt). They explain the design, not authorization to copy another project's source. Recheck temporal API/package claims when implementing. Record the URLs, access date, actual selected versions, and tested compatibility in the task evidence.
+
+## ADR-028: Local typed counting failures
+
+**Status:** Accepted, December 5, 2026.
+
+SC-015D exposed a known integration gap: the frozen-context fitter reduces all counter failures to a generic outcome even though its configured OpenAI counter classifies provider failures. SC-015E closes that local contract gap with synthetic checks and content-free, provider-independent categories. The existing follow-up on SC-014B continues to own user-facing handling.
+
+This does not authorize remote transmission or change parent acceptance, external verification or gates. SC-014B/C and SC-016 retain consent, trusted profile provenance, bounded total transmission and cost, admission and stale-result fencing. SC-015C retains its separately enabled live-provider verification. Existing callers adapt to the new structured category; no persisted data migration is required.

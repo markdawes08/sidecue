@@ -40,10 +40,15 @@ public sealed partial class OpenAiConfiguredProvider
                 return count;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
-            catch (OpenAiTransportException) { throw; }
+            catch (OpenAiTransportException error)
+            {
+                // Only the category crosses the application boundary. Do not retain the provider
+                // exception, its retry metadata, or any transport-specific details.
+                throw new ContextTokenCountException(error.Category);
+            }
             catch (Exception error) when (error is not (OutOfMemoryException or StackOverflowException or AccessViolationException))
             {
-                throw new OpenAiTransportException(EventErrorCategory.ProviderUnavailable, isRetryable: false);
+                throw new ContextTokenCountException(EventErrorCategory.ProviderUnavailable);
             }
         }
     }

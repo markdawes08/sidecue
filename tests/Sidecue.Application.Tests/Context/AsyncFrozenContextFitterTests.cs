@@ -118,19 +118,49 @@ public sealed class AsyncFrozenContextFitterTests
         var ok = await new AsyncFrozenContextFitter(new Counter((_, _, _) => Task.FromResult(40)))
             .FitAsync(input, profile, TestContext.Current.CancellationToken);
         Assert.Equal(ContextFitOutcome.Fitted, ok.Outcome);
+        Assert.Null(ok.Error);
         Assert.Empty(Assert.IsType<ContextSnapshot>(ok.Snapshot).Transcript);
 
         var negative = await new AsyncFrozenContextFitter(new Counter((_, _, _) => Task.FromResult(-1)))
             .FitAsync(input, profile, TestContext.Current.CancellationToken);
         Assert.Equal(ContextFitOutcome.CounterFailed, negative.Outcome);
+        Assert.Equal(EventErrorCategory.ProtocolConflict, negative.Error);
         Assert.Null(negative.Snapshot);
 
         var failed = await new AsyncFrozenContextFitter(new Counter((_, _, _) =>
                 Task.FromException<int>(new InvalidOperationException("Synthetic private content"))))
             .FitAsync(input, profile, TestContext.Current.CancellationToken);
         Assert.Equal(ContextFitOutcome.CounterFailed, failed.Outcome);
+        Assert.Equal(EventErrorCategory.ProviderUnavailable, failed.Error);
         Assert.Null(failed.Snapshot);
         Assert.DoesNotContain("Synthetic private content", failed.ToString());
+    }
+
+    [Theory]
+    [InlineData(EventErrorCategory.StorageUnavailable)]
+    [InlineData((EventErrorCategory)999)]
+    public async Task UnrelatedOrInvalidTypedCounterCategoriesBecomeUnknown(EventErrorCategory category)
+    {
+        var error = new ContextTokenCountException(category);
+        Assert.Equal(EventErrorCategory.Unknown, error.Category);
+        Assert.Null(error.InnerException);
+        var result = await new AsyncFrozenContextFitter(new Counter((_, _, _) => Task.FromException<int>(error)))
+            .FitAsync(Snapshot([], budget: 40), Profile(), TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.Equal(EventErrorCategory.Unknown, result.Error);
+        Assert.Null(result.Snapshot);
+    }
+
+    [Fact]
+    public async Task UnsolicitedCounterCancellationIsASafeFailure()
+    {
+        var result = await new AsyncFrozenContextFitter(new Counter((_, _, _) =>
+                Task.FromException<int>(new OperationCanceledException("Synthetic private content"))))
+            .FitAsync(Snapshot([], budget: 40), Profile(), TestContext.Current.CancellationToken);
+        Assert.Equal(ContextFitOutcome.CounterFailed, result.Outcome);
+        Assert.Equal(EventErrorCategory.ProviderUnavailable, result.Error);
+        Assert.Null(result.Snapshot);
+        Assert.DoesNotContain("Synthetic private content", result.ToString(), StringComparison.Ordinal);
     }
 
     [Fact]

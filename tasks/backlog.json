@@ -4474,7 +4474,8 @@
         "SC-014A",
         "SC-014D",
         "SC-014E",
-        "SC-015D"
+        "SC-015D",
+        "SC-015E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4518,7 +4519,7 @@
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
         "Preserve source, time and reason provenance for known transcript gaps. SC-014D reports their count as an omission.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
-        "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and preserve typed provider errors for user-facing handling; the local fitter currently returns general CounterFailed."
+        "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
       "blockers": [],
       "owner": null
@@ -4616,6 +4617,7 @@
         "SC-015A",
         "SC-015B",
         "SC-015D",
+        "SC-015E",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -4797,6 +4799,64 @@
       "owner": null
     },
     {
+      "id": "SC-015E",
+      "phase": 2,
+      "title": "Preserve typed context counting failures",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-014E",
+        "SC-015D"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Preserve safe typed failures from the configured provider counter through the frozen-context fitter without provider-specific Application dependencies."
+      ],
+      "acceptance": [
+        "Authentication, rate-limit, timeout, protocol, unsupported capability and unavailable errors remain distinguishable without retaining provider content.",
+        "Unexpected failures and invalid counts produce safe categories; caller cancellation and bounded admission retain their behavior."
+      ],
+      "validation": [
+        "Exercise synthetic typed provider failures through the fitter, sanitization and negative counts; verify caller cancellation and existing affected checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "No provider calls, production wiring, consent, user-facing error UI, stale/send fencing or change to parent and gate evidence."
+      ],
+      "prerequisites": [
+        "SC-014E fitter and SC-015D formatter counter are complete. Use synthetic inputs and transport."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-015E/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -4808,7 +4868,8 @@
         "SC-014D",
         "SC-014",
         "SC-015B",
-        "SC-015D"
+        "SC-015D",
+        "SC-015E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",
