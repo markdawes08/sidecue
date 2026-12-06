@@ -24,7 +24,7 @@ public sealed class StoredTranscriptContextAssemblerTests
         var amendment = new FinalAmendment(Header(3), new SegmentId(Id(10)), new SegmentRevision(2),
             new SegmentRevision(1), [Interval(12, 20)], TimingCertainty.Exact, "synthetic amended");
         var history = Snapshot(Session, Entry(1, final), Entry(2, gap), Entry(3, amendment));
-        var sessionStore = new SessionStore((_, _) => Task.FromResult(history));
+        var sessionStore = new SessionStore((_, cutoff, _) => Task.FromResult<SessionSnapshot?>(Prefix(history, cutoff)));
         var profiles = new ProfileStore((_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile)));
         var assembler = new StoredTranscriptContextAssembler(sessionStore, profiles, new Counter());
 
@@ -58,23 +58,25 @@ public sealed class StoredTranscriptContextAssemblerTests
         var valid = Snapshot(Session, Entry(1, final));
         var missingMiddle = Snapshot(Session, Entry(1, final), Entry(3, next));
         var wrongSession = Snapshot(new SessionId(Id(80)));
-        var sessionStore = new SessionStore((_, _) => Task.FromResult(valid));
+        var sessionStore = new SessionStore((_, cutoff, _) => Task.FromResult<SessionSnapshot?>(cutoff.Value <= valid.CommitVersion.Value ? Prefix(valid, cutoff) : null));
         var profiles = new ProfileStore((_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile)));
         var assembler = new StoredTranscriptContextAssembler(sessionStore, profiles, new Counter());
         CancellationToken ct = TestContext.Current.CancellationToken;
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(2), ct));
-        sessionStore.Read = (_, _) => Task.FromResult(wrongSession);
+        sessionStore.Read = (_, _, _) => Task.FromResult<SessionSnapshot?>(wrongSession);
         await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(0), ct));
-        sessionStore.Read = (_, _) => Task.FromResult(missingMiddle);
-        await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(1), ct));
-        sessionStore.Read = (_, _) => Task.FromResult(valid);
+        sessionStore.Read = (_, _, _) => Task.FromResult<SessionSnapshot?>(valid);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(0), ct)); // Wrong cutoff from reader.
+        sessionStore.Read = (_, _, _) => Task.FromResult<SessionSnapshot?>(missingMiddle);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(3), ct));
+        sessionStore.Read = (_, _, _) => Task.FromResult<SessionSnapshot?>(valid);
         profiles.Read = (_, _) => Task.FromResult<AssistanceProfileVersion?>(null);
         await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(1), ct));
         profiles.Read = (_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(OtherProfile));
         await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(1), ct));
         profiles.Read = (_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile));
-        sessionStore.Read = (_, _) => Task.FromException<SessionSnapshot>(new InvalidOperationException("synthetic store failure"));
+        sessionStore.Read = (_, _, _) => Task.FromException<SessionSnapshot?>(new InvalidOperationException("synthetic store failure"));
         await Assert.ThrowsAsync<InvalidOperationException>(() => assembler.BuildAsync(Request(1), ct));
     }
 
@@ -89,10 +91,10 @@ public sealed class StoredTranscriptContextAssemblerTests
             profileThread = Environment.CurrentManagedThreadId;
             return Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile));
         });
-        var store = new SessionStore((_, _) =>
+        var store = new SessionStore((_, _, _) =>
         {
             storeThread = Environment.CurrentManagedThreadId;
-            return Task.FromResult(history);
+            return Task.FromResult<SessionSnapshot?>(history);
         });
         var assembler = new StoredTranscriptContextAssembler(store, profiles, new Counter());
         int callerThread = await Task.Factory.StartNew(async () =>
@@ -111,8 +113,8 @@ public sealed class StoredTranscriptContextAssemblerTests
     public async Task CancellationKeepsAdmissionUntilUncooperativeStoreSettles()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var release = new TaskCompletionSource<SessionSnapshot>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new SessionStore((_, _) => { entered.TrySetResult(); return release.Task; });
+        var release = new TaskCompletionSource<SessionSnapshot?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var store = new SessionStore((_, _, _) => { entered.TrySetResult(); return release.Task; });
         var profiles = new ProfileStore((_, _) => Task.FromResult<AssistanceProfileVersion?>(Profile(PinnedProfile)));
         var assembler = new StoredTranscriptContextAssembler(store, profiles, new Counter());
         using var cancellation = new CancellationTokenSource();
@@ -130,7 +132,7 @@ public sealed class StoredTranscriptContextAssemblerTests
     public async Task CancellationIsForwardedToAnActiveStoreRead()
     {
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        var store = new SessionStore(async (_, ct) =>
+        var store = new SessionStore(async (_, _, ct) =>
         {
             entered.TrySetResult();
             await Task.Delay(Timeout.InfiniteTimeSpan, ct);
@@ -143,7 +145,7 @@ public sealed class StoredTranscriptContextAssemblerTests
         await entered.Task.WaitAsync(TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
-        store.Read = (_, _) => Task.FromResult(Snapshot(Session));
+        store.Read = (_, _, _) => Task.FromResult<SessionSnapshot?>(Snapshot(Session));
         Assert.Empty((await assembler.BuildAsync(Request(0), TestContext.Current.CancellationToken)).Transcript);
     }
 
@@ -151,7 +153,7 @@ public sealed class StoredTranscriptContextAssemblerTests
     public async Task PreCancelledCallDoesNotEnterStores()
     {
         var profiles = new ProfileStore((_, _) => throw new InvalidOperationException("unexpected profile read"));
-        var store = new SessionStore((_, _) => throw new InvalidOperationException("unexpected session read"));
+        var store = new SessionStore((_, _, _) => throw new InvalidOperationException("unexpected session read"));
         var assembler = new StoredTranscriptContextAssembler(store, profiles, new Counter());
         using var cancellation = new CancellationTokenSource();
         cancellation.Cancel();
@@ -189,12 +191,16 @@ public sealed class StoredTranscriptContextAssemblerTests
             PartialSegment? provisional, IReadOnlyList<ContextOmission> omissions, IReadOnlyList<ContextGapEvidence> gaps) => 1;
     }
 
-    private sealed class SessionStore(Func<SessionId, CancellationToken, Task<SessionSnapshot>> read) : ISessionStore
+    private static SessionSnapshot Prefix(SessionSnapshot history, TranscriptCommitVersion cutoff) =>
+        new(history.Version, history.SessionId, cutoff,
+            history.Entries.Where(entry => entry.CommitVersion.Value <= cutoff.Value));
+
+    private sealed class SessionStore(Func<SessionId, TranscriptCommitVersion, CancellationToken, Task<SessionSnapshot?>> read)
+        : ITranscriptCutoffReader
     {
-        public Func<SessionId, CancellationToken, Task<SessionSnapshot>> Read { get; set; } = read;
-        public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) => Read(id, ct);
-        public Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct) => throw new NotSupportedException();
-        public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct) => throw new NotSupportedException();
+        public Func<SessionId, TranscriptCommitVersion, CancellationToken, Task<SessionSnapshot?>> Read { get; set; } = read;
+        public Task<SessionSnapshot?> ReadThroughAsync(SessionId id, TranscriptCommitVersion cutoff, CancellationToken ct) =>
+            Read(id, cutoff, ct);
     }
 
     private sealed class ProfileStore(Func<ProfileVersionId, CancellationToken, Task<AssistanceProfileVersion?>> read) : IAssistanceProfileStore

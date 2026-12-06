@@ -8,7 +8,7 @@ using Sidecue.Infrastructure.Profiles;
 namespace Sidecue.Infrastructure.Persistence;
 
 /// <summary>Serializes durable transcript and profile operations on a bounded background worker.</summary>
-public sealed class SqliteSessionStore : ISessionStore, IAssistanceProfileStore, IAsyncDisposable
+public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, IAssistanceProfileStore, IAsyncDisposable
 {
     private const int PendingCapacity = 32;
     private readonly Channel<WorkItem> queue = Channel.CreateBounded<WorkItem>(
@@ -49,6 +49,15 @@ public sealed class SqliteSessionStore : ISessionStore, IAssistanceProfileStore,
             throw new ArgumentException("A session identity is required.", nameof(id));
         }
         return Enqueue(connection => TranscriptJournal.Read(connection, id, ct), ct);
+    }
+
+    public Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff, CancellationToken cancellationToken)
+    {
+        if (session.Value == Guid.Empty)
+        {
+            throw new ArgumentException("A session identity is required.", nameof(session));
+        }
+        return Enqueue(connection => TranscriptJournal.ReadThrough(connection, session, cutoff, cancellationToken), cancellationToken);
     }
 
     public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)

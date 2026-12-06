@@ -25,6 +25,9 @@ internal static class TranscriptJournal
             = (e.session_id, e.source_id, e.stream_epoch, e.event_id, e.kind)
         """;
 
+    internal const string ReadThroughSql = SelectEntries +
+        "\nWHERE e.session_id = $session AND e.commit_version <= $cutoff ORDER BY e.commit_version;";
+
     internal const string LookupFinalizedSegmentSql = """
         SELECT EXISTS(
             SELECT 1 FROM transcript_segments
@@ -90,6 +93,79 @@ internal static class TranscriptJournal
             ct.ThrowIfCancellationRequested();
             transaction.Commit();
             return new SessionSnapshot(ContractVersion.Current, session, new TranscriptCommitVersion(committed), entries);
+        }
+        catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
+        {
+            throw CorruptHistory();
+        }
+    }
+
+    /// <summary>Reads one exact prefix while auditing structural versions over the entire session.</summary>
+    /// <remarks>
+    /// Payloads after the requested cutoff are deliberately not decoded. This is not a
+    /// substitute for the full-history read at session open or recovery, and it does not
+    /// impose a fixed resource limit on the requested prefix.
+    /// </remarks>
+    internal static SessionSnapshot? ReadThrough(SqliteConnection connection, SessionId session,
+        TranscriptCommitVersion cutoff, CancellationToken ct)
+    {
+        try
+        {
+            ct.ThrowIfCancellationRequested();
+            using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+            using SqliteCommand version = Command(transaction, "SELECT transcript_version FROM sessions WHERE id = $session;");
+            version.Parameters.AddWithValue("$session", Bytes(session.Value));
+            object? versionValue = version.ExecuteScalar();
+            ct.ThrowIfCancellationRequested();
+            if (versionValue is null)
+            {
+                transaction.Commit();
+                return null;
+            }
+            if (versionValue is not long committed || committed < 0) throw CorruptHistory();
+
+            // Unique positive commit versions, together with count/min/max, establish
+            // contiguous structural history without materializing later payloads.
+            using (SqliteCommand integrity = Command(transaction, """
+                SELECT COUNT(*), COALESCE(MIN(commit_version), 0), COALESCE(MAX(commit_version), 0)
+                FROM transcript_events WHERE session_id = $session;
+                """))
+            {
+                integrity.Parameters.AddWithValue("$session", Bytes(session.Value));
+                using SqliteDataReader reader = integrity.ExecuteReader();
+                if (!reader.Read()) throw CorruptHistory();
+                long count = reader.GetInt64(0);
+                long first = reader.GetInt64(1);
+                long last = reader.GetInt64(2);
+                if (count != committed || last != committed || first != (committed == 0 ? 0 : 1))
+                    throw CorruptHistory();
+            }
+            ct.ThrowIfCancellationRequested();
+            if (cutoff.Value > committed)
+            {
+                transaction.Commit();
+                return null;
+            }
+
+            var entries = new List<CommittedTranscriptEntry>();
+            using (SqliteCommand command = Command(transaction, ReadThroughSql))
+            {
+                command.Parameters.AddWithValue("$session", Bytes(session.Value));
+                command.Parameters.AddWithValue("$cutoff", cutoff.Value);
+                using SqliteDataReader reader = command.ExecuteReader();
+                while (reader.Read())
+                {
+                    ct.ThrowIfCancellationRequested();
+                    CommittedTranscriptEntry entry = ReadEntry(reader, session);
+                    if (entry.CommitVersion.Value != entries.Count + 1L) throw CorruptHistory();
+                    entries.Add(entry);
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+            if (entries.Count != cutoff.Value) throw CorruptHistory();
+            var result = new SessionSnapshot(ContractVersion.Current, session, cutoff, entries);
+            transaction.Commit();
+            return result;
         }
         catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
         {

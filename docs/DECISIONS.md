@@ -200,4 +200,12 @@ SC-017A retains integrated UI verification, recurrence investigation and any bro
 
 SC-014B requires exact-cutoff assembly from committed transcript and pinned profile versions. SC-014G tests a narrowly scoped store-backed transcript-only assembler against the existing interfaces and reviewed local encrypted store, using synthetic inputs. It validates contiguous history and constructs the requested prefix without changing durable data. This advances local integration without claiming clean-Windows validation or production readiness.
 
-The existing store reads full history before slicing; scalable bounded cutoff reads remain on SC-014B. The interface cannot distinguish a missing session from empty history, so the caller must establish session existence. SC-014B/C and SC-016 retain lifecycle authority, transient partials, consent and stale/send fencing. Original acceptance and gates remain unchanged; no persistent schema migration is introduced.
+At SC-014G, the store read full history before slicing and could not distinguish a missing session from empty history. SC-014H subsequently adds a direct cutoff reader and session-existence check; fixed resource bounds remain on SC-014B. SC-014B/C and SC-016 retain lifecycle authority, transient partials, consent and stale/send fencing. Original acceptance and gates remain unchanged; no persistent schema migration is introduced.
+
+## ADR-035: Local cutoff reads
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014G reads all committed transcript payloads before selecting a cutoff and cannot distinguish an absent session from an empty one. SC-014H introduces an exact-prefix reader and connects it to the local assembler. One transaction checks session existence, indexed structural count and latest commit, and reads only the requested payload prefix. It does not inspect later payloads; SC-010B retains full-history integrity checks on open and recovery.
+
+This changes the assembler's store interface and requires consumers to rebuild, without a schema migration. Prefix size and individual payload sizes remain uncapped, so SC-014B retains fixed memory limits or a paged selection design. Production lifecycle authority, consent, stale/send fencing, clean-Windows evidence and original parent/gate requirements remain unchanged.

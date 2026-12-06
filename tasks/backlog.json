@@ -4289,6 +4289,7 @@
         "SC-014E",
         "SC-014F",
         "SC-014G",
+        "SC-014H",
         "SC-014B",
         "SC-014C"
       ],
@@ -4582,6 +4583,68 @@
       "owner": null
     },
     {
+      "id": "SC-014H",
+      "phase": 2,
+      "title": "Read exact transcript cutoff directly from the store",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014G"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Add a consistent, indexed exact-cutoff transcript reader and use it for local stored context assembly."
+      ],
+      "acceptance": [
+        "A single transaction distinguishes missing sessions from existing empty sessions, returns the exact committed prefix, and rejects future cutoffs without loading later transcript content.",
+        "Structural history version gaps or a mismatched session counter fail explicitly, and the returned prefix retains original identities and Clear behavior.",
+        "Cancellation and stored assembler admission remain intact; no durable transcript data is changed."
+      ],
+      "validation": [
+        "Use synthetic fake readers for cutoff, identity, cancellation and admission behavior; use a disposable encrypted store for empty/missing/future cutoffs, historical and latest results, integrity failures and indexed query plan.",
+        "Verify later payload corruption is not represented as a full-history payload audit; retain full-read recovery obligations. Run affected Application and focused Infrastructure checks."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Abstractions/",
+        "src/Sidecue.Application/Context/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No fixed entry or byte cap, paged selection, production composition, live provider, consent or lifecycle stale/send fencing. SC-014B/C and SC-016 retain those responsibilities and full clean-Windows verification."
+      ],
+      "prerequisites": [
+        "SC-014G and SC-008D are complete; use synthetic data and the reviewed local SQLCipher test binary."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014H/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -4600,7 +4663,8 @@
         "SC-014F",
         "SC-015F",
         "SC-015G",
-        "SC-014G"
+        "SC-014G",
+        "SC-014H"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -4642,7 +4706,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; establish session existence before treating cutoff zero as valid, integrate permitted transient partials, and validate gap/source labels. Replace full-history reads with bounded cutoff reads before treating long-session resource usage as bounded.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Add fixed entry and payload bounds or a paged selection design before treating long-session reads as resource bounded.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014E and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
