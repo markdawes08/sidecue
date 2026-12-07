@@ -5035,7 +5035,8 @@
         "SC-014K",
         "SC-014L",
         "SC-014M",
-        "SC-014N"
+        "SC-014N",
+        "SC-015H"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -5180,6 +5181,7 @@
         "SC-015E",
         "SC-015F",
         "SC-015G",
+        "SC-015H",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -5531,6 +5533,66 @@
       },
       "evidence": [
         "docs/evidence/SC-015G/2026-12-05.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-015H",
+      "phase": 2,
+      "title": "Verify paged context with the formatted generation path",
+      "status": "done",
+      "task_type": "verification",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-014N",
+        "SC-015B",
+        "SC-015D",
+        "SC-015G"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Verify the local paged context path against the configured OpenAI formatter and generation adapter using a synthetic transport and encrypted store."
+      ],
+      "acceptance": [
+        "A pinned profile and exact stored cutoff flow through bounded paged fitting; the final measured candidate has the same model, instructions, input and schema in the fake count and generation requests, preserving citations, gap provenance and omissions.",
+        "Disabled or mismatched provider/profile and typed count failures fail without publishing a fitted result or sending to another provider. The read snapshot is disposed before counting and durable transcript remains unchanged.",
+        "The test uses synthetic data and a fake transport only; no provider credential, network request, production composition or live-verification claim."
+      ],
+      "validation": [
+        "Use a disposable encrypted store and deterministic fake transport to test fitting/trimming and count/stream payload parity; include disabled or mismatched configuration and a typed counting failure. Run focused tests and required repository checks."
+      ],
+      "owned_areas": [
+        "tests/Sidecue.Infrastructure.Tests/Generation/",
+        "docs/evidence/SC-015H/"
+      ],
+      "out_of_scope": [
+        "No provider calls, Desktop composition, credentials, consent UI, lifecycle/stale/send fencing, quality evaluation, general long-meeting acceptance or phase gate changes."
+      ],
+      "prerequisites": [
+        "SC-014N and SC-015D/G complete; reviewed local SQLCipher binary is available. Use synthetic fixtures and no external network."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-015H/2026-12-06.md"
       ],
       "follow_ups": [],
       "blockers": [],

@@ -259,3 +259,11 @@ This local path does not authorize sending data, establish production lifecycle 
 SC-014M assembles paged context with a synchronous synthetic counter; SC-014E can fit a frozen candidate using a bounded number of asynchronous counts. SC-014N connects those local components using a private, explicitly unmeasured candidate and a pinned profile. Only a candidate measured by the asynchronous fitter can be returned as fitted. The snapshot is released before any counter work.
 
 This synthetic path does not authorize provider transmission or establish lifecycle authority, stale/send fencing, production composition or general long-meeting support. SC-014B/C and SC-016 retain those duties, including bounding remote transmissions and cost. SC-014L input caps, the fitter's limits and all original gates remain intact.
+
+## ADR-042: Verify the paged formatted-generation seam
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014N fits paged store evidence with synthetic asynchronous counters, while SC-015D tests the configured OpenAI formatter against a supplied frozen snapshot. SC-015H verifies those components together using a disposable encrypted store and fake transport. It checks the final counted candidate against the fake generation request without adding a production factory or exposing the internal counter.
+
+This evidence uses no provider network or credentials and does not establish live-provider behavior, consent, lifecycle/send fencing, provider quality or general long-meeting acceptance. SC-014B/C, SC-015C and SC-016 retain those obligations, and original gates remain intact.

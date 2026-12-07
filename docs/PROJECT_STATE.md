@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-015H verifies the paged encrypted-store context and pinned profile through the configured OpenAI formatter using a fake transport. Both focused integration tests passed; the final fitting and generation payloads matched. No live provider was contacted. Production consent, lifecycle fencing and live verification remain open. [Integration evidence](evidence/SC-015H/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-042-verify-the-paged-formatted-generation-seam)
+
 SC-014N connects local paged transcript context to bounded asynchronous fitting with synthetic counters. Application tests passed 261 of 261 and the focused encrypted-store test passed. Only a measured fitting candidate is returned. Provider consent, runtime integration, lifecycle fencing and general long-meeting acceptance remain on SC-014B/C and SC-016. [Fitting evidence](evidence/SC-014N/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-041-asynchronous-fitting-for-paged-local-context)
 
 SC-014M connects bounded paged transcript reduction and a pinned profile to shared local context selection with a synthetic counter. Application tests passed 255 of 255 and the focused encrypted-store test passed. This path is not wired into Desktop; lifecycle authority, provider consent and general long-meeting support remain on SC-014B/C and SC-016. [Paged context evidence](evidence/SC-014M/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-040-local-context-assembly-from-reduced-pages)
