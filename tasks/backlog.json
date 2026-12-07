@@ -2988,6 +2988,9 @@
         "SC-010G",
         "SC-010H",
         "SC-010I",
+        "SC-010J",
+        "SC-010K",
+        "SC-010L",
         "SC-010A",
         "SC-010B",
         "SC-010C"
@@ -3339,6 +3342,169 @@
       "owner": null
     },
     {
+      "id": "SC-010J",
+      "phase": 1,
+      "title": "Preserve terminal speech failures through End",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-009B",
+        "SC-010E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Carry each source's terminal outcome through drain, including runs retired on Resume. Keep the failure visible to finalization when a provider ends its enumeration normally."
+      ],
+      "acceptance": [
+        "End reports incomplete if any run ended with a terminal speech failure. A transient degradation followed by a clean stop can still complete. Preserve committed finals, gaps, and the existing unresolved-write recovery behavior."
+      ],
+      "validation": [
+        "Reproduce one Failed and one Stopped source followed by End. Check failure across Pause/Resume, and a healthy finish after a transient degradation. Assert the exact outcome passed to finalization."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "out_of_scope": [
+        "Durable completeness markers and reopen verification belong to SC-012B. Live speech and headset verification stay with SC-009C and SC-010C."
+      ],
+      "prerequisites": [
+        "Use the local two-source lifecycle fixture and the normalized speech terminal states."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010K",
+      "phase": 1,
+      "title": "Require a durable session before capture or reconciliation",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-008D",
+        "SC-010F",
+        "SC-010G",
+        "SC-014H"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Give capture opening and recovery reconciliation an authoritative session-presence result from the relevant store snapshot. Existing zero-version journal reads and negative segment lookups have callers and tests that rely on them."
+      ],
+      "acceptance": [
+        "A missing session prevents the capture factory from opening and prevents recovery from acknowledging or retrying writes against that identity. An existing empty session can start normally. Preserve the full-history integrity checks and compatibility of general-purpose readers."
+      ],
+      "validation": [
+        "Compare the registered and missing cases on the encrypted store. Use a counting capture factory and a retained recovery item to verify the two decisions at their application boundaries."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "src/Sidecue.Application/Abstractions/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Application.Tests/Pipeline/",
+        "tests/Sidecue.Infrastructure.Tests/Transcripts/"
+      ],
+      "out_of_scope": [
+        "Durable session creation, crash recovery, and packaged native loading remain on their integration blocks."
+      ],
+      "prerequisites": [
+        "Use the reviewed local SQLCipher DLL and a disposable registered, empty session alongside a never-registered ID."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010L",
+      "phase": 1,
+      "title": "Release active transcript capacity after a speech retraction",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-009G",
+        "SC-010G"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Handle a finalized empty speech window so it releases capacity for unrelated active partials while the pipeline can still reject stale replay."
+      ],
+      "acceptance": [
+        "A sequence of distinct retracted windows leaves room for a new legitimate partial. Keep replay protection, per-source identity and bounded memory, and preserve finalized records and the explicit limit for genuinely concurrent active partials."
+      ],
+      "validation": [
+        "With capacity one, publish a partial, its retraction and a new segment's partial. Replay the older revision and verify it stays retracted. Check the genuine active-window overflow case."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "out_of_scope": [
+        "Provider protocol changes and the dashboard's separate history retention policy are outside this block."
+      ],
+      "prerequisites": [
+        "Use the production pipeline with normalized synthetic partials and retractions at a small projection capacity."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1,
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-010A",
       "phase": 1,
       "title": "Connect the bounded two-source transcript pipeline",
@@ -3353,7 +3519,10 @@
         "SC-010E",
         "SC-010G",
         "SC-010H",
-        "SC-010I"
+        "SC-010I",
+        "SC-010J",
+        "SC-010K",
+        "SC-010L"
       ],
       "requires_gates": [
         "G0"
@@ -3381,7 +3550,7 @@
         "No failure-recovery UI, real-device verification or new provider protocol behavior."
       ],
       "prerequisites": [
-        "SC-003/007/008/009 complete, G0 passed, and D/E/G/H/I available for adapter integration."
+        "SC-003/007/008/009 complete, G0 passed, and D/E/G/H/I/J/K/L available for adapter integration."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3397,12 +3566,15 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
       "follow_ups": [
         "Adapt the active-opening Windows capture run to the lifecycle's inert lease and synchronous nonblocking capture/upload fence; verify pause/end races using the composed pipeline.",
         "Allocate disjoint speech epoch ranges across capture runs for one logical source, route capture-status gaps, and resolve the enabled Deepgram credential from current-user DPAPI for the pinned runtime configuration.",
         "Exercise the SC-010D provisional retraction through the production composition, including a late replay. Confirm the live row clears without a durable transcript write.",
-        "Wire the SC-010E/H upload gate into the real transport at its actual send-start boundary, settle failed or uncertain sends and emit their known or uncertain gaps. Verify a ticket obtained before Pause cannot initiate a new send after the fence, and test reconnect epoch mapping with the native capture adapter."
+        "Wire the SC-010E/H upload gate into the real transport at its actual send-start boundary, settle failed or uncertain sends and emit their known or uncertain gaps. Verify a ticket obtained before Pause cannot initiate a new send after the fence, and test reconnect epoch mapping with the native capture adapter.",
+        "Observe an unexpected active pipeline failure before the next control action, retire the disposed capture runs and publish their actual health. A retired run must not change its replacement. Check a transcriber throwing before the first event."
       ],
       "blockers": [],
       "owner": null
@@ -3464,10 +3636,13 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
       "follow_ups": [
         "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending. Ensure finalization invocation returns a task for every admitted operation, and retain resources through SC-012E settlement and other pending effects.",
-        "Verify full-history integrity checks on session open and recovery with the production encrypted store. SC-010G checks the latest version during targeted reads but does not rescan intermediate history on every partial."
+        "Verify full-history integrity checks on session open and recovery with the production encrypted store. SC-010G checks the latest version during targeted reads but does not rescan intermediate history on every partial.",
+        "Give storage owners an observable settlement point for outstanding pipeline cleanup and ambiguous writes before reuse or disposal. Check a delayed write during shutdown."
       ],
       "blockers": [],
       "owner": null
@@ -3732,9 +3907,12 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
       "follow_ups": [
-        "Host the SC-011D view in a bounded layout so its virtualized list retains its viewport, and connect the source labels and feed to the running session."
+        "Host the SC-011D view in a bounded layout so its virtualized list retains its viewport, and connect the source labels and feed to the running session.",
+        "Bound resident transcript rows, gap and revision state in the dashboard while permitting older saved rows to be read from storage. Check the retained data count and late updates during the existing long replay."
       ],
       "blockers": [],
       "owner": null
@@ -5243,6 +5421,7 @@
         "SC-015F",
         "SC-015G",
         "SC-015H",
+        "SC-015I",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -5660,6 +5839,58 @@
       "owner": null
     },
     {
+      "id": "SC-015I",
+      "phase": 2,
+      "title": "Bound provider waits when a dependency blocks before returning a task",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-015B"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Make the caller's attempt deadline and cancellation effective when credential lookup or stream entry, iteration or disposal blocks synchronously. Preserve single-operation admission until outstanding work actually settles."
+      ],
+      "acceptance": [
+        "The caller promptly receives the typed timeout or cancellation. Unsettled work cannot trigger an overlapping retry or late send. Release admission after settlement and allow a subsequent request."
+      ],
+      "validation": [
+        "Block a synthetic credential before it returns, observe timeout while it is still blocked, and confirm no send. Exercise the equivalent blocked stream operation and cleanup, then release it and verify reuse."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "Live credentials, external HTTP requests and model evaluation remain on SC-015C and SC-019."
+      ],
+      "prerequisites": [
+        "Use the configured HTTP transport with a synthetic credential callback, an in-process handler and bounded test latches."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          2
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -5674,7 +5905,8 @@
         "SC-015D",
         "SC-015E",
         "SC-015F",
-        "SC-015G"
+        "SC-015G",
+        "SC-015I"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",
@@ -5892,6 +6124,44 @@
       ]
     },
     {
+      "id": "SC-016E",
+      "phase": 2,
+      "title": "Keep generation cancellation callbacks outside lifecycle command serialization",
+      "status": "planned",
+      "task_type": "implementation",
+      "depends_on": [
+        "SC-007",
+        "SC-016D"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-016E.md",
+      "scope": [
+        "Separate immediate invalidation of the old answer from delivery and settlement of external cancellation callbacks. Cover replacement, End and recovery stop ordering."
+      ],
+      "acceptance": [
+        "A blocking or reentrant permit cancellation callback cannot hold the command semaphore, delay lease shutdown on End or recovery, or revive a superseded answer. Retain and dispose cancellation resources safely through settlement."
+      ],
+      "validation": [
+        "Use a signalled, bounded fake callback. Replace the request while the callback reenters a serialized command, and exercise End and recovery with a callback held. Verify command progress, stop invocation and stale-output rejection before releasing the callback."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Sessions/",
+        "tests/Sidecue.Application.Tests/"
+      ],
+      "out_of_scope": [
+        "Live providers, Desktop publication and durable answer state remain under SC-016 and its dependents."
+      ],
+      "prerequisites": [
+        "Use the local coordinator, generation permit and deterministic lifecycle effects."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-016",
       "phase": 2,
       "title": "Coordinate cancellation and request priority",
@@ -5903,7 +6173,8 @@
         "SC-016A",
         "SC-016B",
         "SC-016C",
-        "SC-016D"
+        "SC-016D",
+        "SC-016E"
       ],
       "requires_gates": [],
       "scope": [
@@ -5924,11 +6195,14 @@
         "tests/Sidecue.Application.Tests/Assistance/"
       ],
       "requires_interactive_windows_evidence": false,
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+      ],
       "follow_ups": [
         "Check session, epoch and request fences at the serialized publication boundary; a prior IsCurrent check followed by an unsynchronized UI update is insufficient.",
         "Integrate the lifecycle-bound projection with the actual serialized UI mutation and reject snapshots made stale after they were returned.",
-        "Use the lifecycle-owned SC-016D pump in product composition, fence provider-send admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary."
+        "Use the lifecycle-owned SC-016D pump in product composition, fence provider-send admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary.",
+        "Avoid copying the accumulated answer for each internal fence or state check under the lifecycle lock. Check a many-delta synthetic stream and interleaved Clear while preserving immutable published snapshots."
       ],
       "blockers": [],
       "owner": null,

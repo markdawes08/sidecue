@@ -4,7 +4,7 @@ This plan translates the architecture into small implementation tasks. Read [AGE
 
 ## How to select and complete work
 
-One prompt defaults to **one executable leaf**, its focused checks, evidence and handoff. The original SC-000 through SC-034 IDs remain feature-level acceptance boundaries. SC-000 is already complete; SC-007 and SC-016 remain focused standalone leaves. SC-016A/B/C/D are independent prerequisites of SC-016. Other parents list smaller children such as SC-001A. A request for "the next block" or a parent ID selects one eligible leaf, not the whole feature. Broader work requires an explicit user request.
+One prompt defaults to **one executable leaf**, its focused checks, evidence and handoff. The original SC-000 through SC-034 IDs remain feature-level acceptance boundaries. SC-000 is already complete; SC-007 and SC-016 remain focused standalone leaves. SC-016A through SC-016E are separately executable prerequisites of SC-016. Other parents list smaller children such as SC-001A. A request for "the next block" or a parent ID selects one eligible leaf, not the whole feature. Broader work requires an explicit user request.
 
 1. Read AGENTS.md and PROJECT_STATE.md. Run `powershell -NoProfile -File tools/show-task.ps1`, or add `-Id SC-001A` for a leaf / `-Id SC-001` for its next eligible child. Use `-Owner <agent-id>` to resume work assigned to that identity. Without an owner, automatic selection considers only unowned leaves; explicit IDs report ownership conflicts without reassigning them. The command is read-only and prints the selected backlog slice and parent acceptance, so an agent need not read the entire ledger.
 2. Read the leaf's `instruction_file`, relevant contracts and original parent acceptance. Inspect the working tree. Check external prerequisites before claiming the leaf in backlog.json; availability is not implied by dependency readiness.
@@ -20,6 +20,8 @@ One prompt defaults to **one executable leaf**, its focused checks, evidence and
 - Verification leaves declare finite fixtures/cases and external needs such as a receiving client, hardware, configured test credentials, signing capability or an overnight window. A long or blocked run can span prompts. Keep failed, interrupted and unrun outcomes explicit; do not narrow the supported matrix just to finish a prompt.
 - A newly discovered substantial defect becomes a narrowly scoped corrective child with focused validation. Depend it on completed implementation/preparation prerequisites, not the still-failing verification or a parent/closeout that needs the fix. Link the failed run as evidence instead. Add the correction to the parent's children, map the affected acceptance, and make the blocked verification/assessment wait for the correction before its targeted rerun. Preserve failed results; do not falsely mark a failed verification done to unblock its fix. Repeat only affected checks unless a broader run is justified.
 - Keep actionable follow-up work in `tasks/backlog.json`, not solely in a handoff or evidence record. Prefer the existing open leaf: record specific remaining actions in an optional `follow_ups` array, obstacles in `blockers`, and supporting records in `evidence`. The leaf's status remains the only status for those actions. If no open leaf covers an item, create a bounded task with its instruction card, dependencies and validation; preserve parent and gate coverage. Resolve required actions before closing a leaf, or explicitly transfer non-blocking work to its new task. Avoid duplicate tasks and speculative backlog entries.
+
+The [midpoint review](evidence/planning/2026-12-06-midpoint-review.md) identified five local corrections in previously exercised code. SC-010J/K/L precede capture integration, SC-015I precedes live generation verification, and SC-016E precedes scheduling integration. Each correction has its own focused regression.
 
 ## Execution shape
 
@@ -92,12 +94,12 @@ The JSON gate records carry the live state. G1 through G4 also require the prece
 | [SC-007](#sc-007) | 1 | Implement the meeting lifecycle | Standalone leaf |
 | [SC-008](#sc-008) | 1 | Persist transcript revisions and finalized segments | [SC-008A through SC-008D](tasks/SC-008.md) |
 | [SC-009](#sc-009) | 1 | Add the Deepgram streaming adapter | [SC-009A through SC-009G](tasks/SC-009.md) |
-| [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [SC-010A through SC-010F](tasks/SC-010.md) |
+| [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [Work blocks](tasks/SC-010.md) |
 | [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [SC-011A through SC-011D](tasks/SC-011.md) |
 | [SC-012](#sc-012) | 1 | Recover interrupted sessions and incomplete endings | [SC-012A to SC-012C](tasks/SC-012.md) |
 | [SC-013](#sc-013) | 1 | Validate a two-hour transcription session | [SC-013A to SC-013B](tasks/SC-013.md) |
-| [SC-014](#sc-014) | 2 | Build versioned profiles and bounded context snapshots | [SC-014A through SC-014D](tasks/SC-014.md) |
-| [SC-015](#sc-015) | 2 | Implement the streaming generation adapter | [SC-015A to SC-015C](tasks/SC-015.md) |
+| [SC-014](#sc-014) | 2 | Build versioned profiles and bounded context snapshots | [Work blocks](tasks/SC-014.md) |
+| [SC-015](#sc-015) | 2 | Implement the streaming generation adapter | [Work blocks](tasks/SC-015.md) |
 | [SC-016](#sc-016) | 2 | Coordinate cancellation and request priority | Standalone leaf |
 | [SC-017](#sc-017) | 2 | Integrate the overlay and global commands | [SC-017A to SC-017C](tasks/SC-017.md) |
 | [SC-018](#sc-018) | 2 | Deliver manual meeting actions and usage feedback | [SC-018A to SC-018C](tasks/SC-018.md) |
@@ -558,7 +560,7 @@ Expected owned areas: `src/Sidecue.Infrastructure/Generation/`, `tests/Sidecue.I
 
 ### SC-016
 
-The standalone [SC-016A local projection](tasks/SC-016A.md), [SC-016B stream pump](tasks/SC-016B.md), [SC-016C citation check](tasks/SC-016C.md) and [SC-016D lifecycle binding](tasks/SC-016D.md) are additional prerequisites. The original task below remains the integration and acceptance boundary.
+The standalone [SC-016A local projection](tasks/SC-016A.md), [SC-016B stream pump](tasks/SC-016B.md), [SC-016C citation check](tasks/SC-016C.md), [SC-016D lifecycle binding](tasks/SC-016D.md) and [SC-016E callback isolation](tasks/SC-016E.md) are additional prerequisites. The original task below remains the integration and acceptance boundary.
 
 **Coordinate cancellation and request priority**
 
@@ -578,7 +580,7 @@ Acceptance:
 
 Verification and evidence:
 
-- Race tests interleave start, clear, cancellation, completion and out-of-order deltas across two sessions.
+- Race tests interleave start, clear, cancellation, completion and out-of-order deltas across two sessions. Include short deltas and verify internal fence checks avoid copying the growing answer while holding the lifecycle lock.
 - Check the session, context and request fence at the serialized publication boundary. A prior `IsCurrent` check followed by an unsynchronized UI update is insufficient.
 
 Expected owned areas: `src/Sidecue.Application/Assistance/`, `tests/Sidecue.Application.Tests/Assistance/`.
