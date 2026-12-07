@@ -267,3 +267,11 @@ This synthetic path does not authorize provider transmission or establish lifecy
 SC-014N fits paged store evidence with synthetic asynchronous counters, while SC-015D tests the configured OpenAI formatter against a supplied frozen snapshot. SC-015H verifies those components together using a disposable encrypted store and fake transport. It checks the final counted candidate against the fake generation request without adding a production factory or exposing the internal counter.
 
 This evidence uses no provider network or credentials and does not establish live-provider behavior, consent, lifecycle/send fencing, provider quality or general long-meeting acceptance. SC-014B/C, SC-015C and SC-016 retain those obligations, and original gates remain intact.
+
+## ADR-043: Explicit provisional text in paged context
+
+**Status:** Accepted, December 6, 2026.
+
+SC-014O extends the local paged asynchronous context path to accept one caller-supplied immutable partial revision only with explicit per-call inclusion. It reuses existing Clear-boundary checks, finalized-segment deduplication, provisional labelling and asynchronous fitting. The original no-partial call remains unchanged; partial text is not persisted.
+
+The supplied revision is not proof of current live projection, approved audio provenance or lifecycle authority. SC-014B/C and SC-016 retain those checks, provider consent, stale/send fencing and production composition. Retained-input limits, general long-meeting acceptance and all original gates remain unchanged.

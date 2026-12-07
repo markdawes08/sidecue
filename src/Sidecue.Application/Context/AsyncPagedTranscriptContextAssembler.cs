@@ -27,7 +27,18 @@ public sealed class AsyncPagedTranscriptContextAssembler
     }
 
     /// <summary>Returns only a measured fitted snapshot, or a content-free fit outcome.</summary>
-    public Task<ContextFitResult> BuildAsync(AssistRequest request, CancellationToken cancellationToken)
+    public Task<ContextFitResult> BuildAsync(AssistRequest request, CancellationToken cancellationToken) =>
+        BuildAsync(request, provisional: null, includeProvisional: false, cancellationToken);
+
+    /// <summary>Fits context with an optionally permitted caller-supplied provisional revision.</summary>
+    /// <remarks>
+    /// A supplied revision is immutable and remains separately labelled in the resulting snapshot.
+    /// The caller must explicitly permit inclusion and establish that the revision is current;
+    /// matching session and timeline alone do not establish lifecycle authority. When permission is
+    /// absent or the revision is ineligible, it is reported as omitted rather than persisted.
+    /// </remarks>
+    public Task<ContextFitResult> BuildAsync(AssistRequest request, PartialSegment? provisional,
+        bool includeProvisional, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
@@ -47,7 +58,7 @@ public sealed class AsyncPagedTranscriptContextAssembler
         {
             return Task.Run(async () =>
             {
-                try { return await BuildCoreAsync(request, cancellationToken).ConfigureAwait(false); }
+                try { return await BuildCoreAsync(request, provisional, includeProvisional, cancellationToken).ConfigureAwait(false); }
                 finally { Interlocked.Exchange(ref busy, 0); }
             }, CancellationToken.None);
         }
@@ -58,7 +69,8 @@ public sealed class AsyncPagedTranscriptContextAssembler
         }
     }
 
-    private async Task<ContextFitResult> BuildCoreAsync(AssistRequest request, CancellationToken cancellationToken)
+    private async Task<ContextFitResult> BuildCoreAsync(AssistRequest request, PartialSegment? provisional,
+        bool includeProvisional, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
         AssistanceProfileVersion? profile = await profiles.ReadVersionAsync(request.ProfileVersionId, cancellationToken)
@@ -73,7 +85,8 @@ public sealed class AsyncPagedTranscriptContextAssembler
 
         // Zero is a private draft-building sentinel, not a token measurement. It causes the
         // shared selector to retain every eligible revision. The draft never leaves this method.
-        var draftAssembler = new FrozenTranscriptContextAssembler(input, profile, UnmeasuredDraftCounter.Instance);
+        var draftAssembler = new FrozenTranscriptContextAssembler(input, profile, UnmeasuredDraftCounter.Instance,
+            provisional, includeProvisional);
         ContextSnapshot draft = await draftAssembler.BuildAsync(request, cancellationToken).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
         ContextFitResult result = await fitter.FitAsync(draft, profile, cancellationToken).ConfigureAwait(false);

@@ -8,6 +8,8 @@ There is currently no dependency-ready leaf on this PC. Run `powershell -NoProfi
 
 Each ID is one prompt. [Development sequence](IMPLEMENTATION_PLAN.md#development-on-the-current-windows-pc) and [decision](DECISIONS.md#adr-016-development-on-the-current-windows-pc)
 
+SC-014O adds explicit per-call inclusion of a caller-supplied provisional revision in local paged async context. Application tests passed 266 of 266 and the focused encrypted-store test passed. The caller must still establish current-partial and audio-provenance authority; production lifecycle and provider consent remain open. [Provisional evidence](evidence/SC-014O/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-043-explicit-provisional-text-in-paged-context)
+
 SC-015H verifies the paged encrypted-store context and pinned profile through the configured OpenAI formatter using a fake transport. Both focused integration tests passed; the final fitting and generation payloads matched. No live provider was contacted. Production consent, lifecycle fencing and live verification remain open. [Integration evidence](evidence/SC-015H/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-042-verify-the-paged-formatted-generation-seam)
 
 SC-014N connects local paged transcript context to bounded asynchronous fitting with synthetic counters. Application tests passed 261 of 261 and the focused encrypted-store test passed. Only a measured fitting candidate is returned. Provider consent, runtime integration, lifecycle fencing and general long-meeting acceptance remain on SC-014B/C and SC-016. [Fitting evidence](evidence/SC-014N/2026-12-06.md); [Sequencing decision](DECISIONS.md#adr-041-asynchronous-fitting-for-paged-local-context)

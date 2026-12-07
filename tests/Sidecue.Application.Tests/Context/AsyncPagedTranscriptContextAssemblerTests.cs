@@ -154,6 +154,136 @@ public sealed class AsyncPagedTranscriptContextAssemblerTests
         Assert.Equal(2, opens);
     }
 
+    [Fact]
+    public async Task ProvisionalRequiresExplicitPermissionAndCapturesTheSuppliedRevision()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var first = Partial(1, 8, 3, 11, 20, "synthetic revision three");
+        PartialSegment current = first;
+        var snapshot = new FixtureSnapshot([], 0);
+        var assembler = Assembler(() => snapshot, Profile(), new Counter((candidate, _, _) =>
+        {
+            Assert.True(snapshot.Disposed);
+            Assert.Same(first, candidate.Provisional);
+            entered.TrySetResult();
+            return release.Task;
+        }));
+        Task<ContextFitResult> pending = assembler.BuildAsync(Request(0, start: 10), current, true, TestToken);
+        await entered.Task.WaitAsync(TestToken);
+        current = Partial(2, 8, 4, 11, 21, "synthetic revision four");
+        release.TrySetResult(1);
+        var fitted = Assert.IsType<ContextSnapshot>((await pending).Snapshot);
+        Assert.Same(first, fitted.Provisional);
+        Assert.Equal(3, fitted.Provisional!.Revision.Value);
+        Assert.NotEqual(current.Revision, fitted.Provisional.Revision);
+        Assert.Empty(fitted.Transcript);
+
+        var immediate = new Counter((_, _, _) => Task.FromResult(1));
+        var noPartial = await Assembler(() => new FixtureSnapshot([], 0), Profile(), immediate)
+            .BuildAsync(Request(0), TestToken);
+        Assert.Null(Assert.IsType<ContextSnapshot>(noPartial.Snapshot).Provisional);
+        var declined = await Assembler(() => new FixtureSnapshot([], 0), Profile(), immediate)
+            .BuildAsync(Request(0), first, false, TestToken);
+        var excluded = Assert.IsType<ContextSnapshot>(declined.Snapshot);
+        Assert.Null(excluded.Provisional);
+        Assert.Equal(1, Assert.Single(excluded.Omissions, o => o.Reason == ContextOmissionReason.ProvisionalExcluded).Count);
+    }
+
+    [Fact]
+    public async Task ProvisionalHonorsClearAndNeverRevivesAFinalizedSegment()
+    {
+        var counter = new Counter((_, _, _) => Task.FromResult(1));
+        foreach ((long start, long end) in new[] { (1L, 9L), (5L, 11L) })
+        {
+            var result = await Assembler(() => new FixtureSnapshot([], 0), Profile(), counter)
+                .BuildAsync(Request(0, start: 10), Partial(1, 8, 1, start, end, "excluded"), true, TestToken);
+            var context = Assert.IsType<ContextSnapshot>(result.Snapshot);
+            Assert.Null(context.Provisional);
+            Assert.Equal(1, Assert.Single(context.Omissions, o => o.Reason == ContextOmissionReason.ProvisionalExcluded).Count);
+        }
+        var atBoundary = Partial(1, 8, 2, 10, 15, "boundary");
+        var allowed = await Assembler(() => new FixtureSnapshot([], 0), Profile(), counter)
+            .BuildAsync(Request(0, start: 10), atBoundary, true, TestToken);
+        Assert.Same(atBoundary, Assert.IsType<ContextSnapshot>(allowed.Snapshot).Provisional);
+
+        var final = Final(1, 8, 12, 20, "old final");
+        var crossing = Amendment(2, 8, 2, 1, 5, 20, "crosses clear");
+        var entries = new[] { Entry(1, final), Entry(2, crossing) };
+        var conflict = await Assembler(() => new FixtureSnapshot(entries, 2), Profile(), counter)
+            .BuildAsync(Request(2, start: 10), Partial(3, 8, 3, 21, 25, "late provisional"), true, TestToken);
+        var excludedConflict = Assert.IsType<ContextSnapshot>(conflict.Snapshot);
+        Assert.Null(excludedConflict.Provisional);
+        Assert.Empty(excludedConflict.Transcript);
+        Assert.Equal(1, Assert.Single(excludedConflict.Omissions, o => o.Reason == ContextOmissionReason.BeforeContextBoundary).Count);
+        Assert.Equal(1, Assert.Single(excludedConflict.Omissions, o => o.Reason == ContextOmissionReason.ProvisionalExcluded).Count);
+    }
+
+    [Fact]
+    public async Task ProvisionalRejectsForeignSessionAndTimelineBeforeCounting()
+    {
+        int calls = 0;
+        var counter = new Counter((_, _, _) => { calls++; return Task.FromResult(1); });
+        var foreignSource = new SourceIdentity(new SessionId(Id(90)), Source.SourceId, Source.StreamEpoch);
+        var foreignHeader = new TranscriptEventHeader(ContractVersion.Current, foreignSource, new EventId(Id(91)), new EventSequence(1));
+        var foreignSession = new PartialSegment(foreignHeader, Segment(8), new SegmentRevision(1), Interval(10, 20), "foreign");
+        var otherTimeline = new TimelineEpochId(Id(92));
+        var foreignInterval = new TimelineInterval(new TimelinePosition(otherTimeline, new SessionOffset(10)), new TimelinePosition(otherTimeline, new SessionOffset(20)));
+        var foreignTimeline = new PartialSegment(Header(2), Segment(8), new SegmentRevision(1), foreignInterval, "foreign");
+        await Assert.ThrowsAsync<ArgumentException>(() => Assembler(() => new FixtureSnapshot([], 0), Profile(), counter)
+            .BuildAsync(Request(0), foreignSession, true, TestToken));
+        await Assert.ThrowsAsync<ArgumentException>(() => Assembler(() => new FixtureSnapshot([], 0), Profile(), counter)
+            .BuildAsync(Request(0), foreignTimeline, true, TestToken));
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public async Task ProvisionalIsDroppedBeforeFinalEvidenceWhenMeasuredBudgetRequiresIt()
+    {
+        var entries = new[] { Entry(1, Final(1, 1, 10, 15, "retained final")) };
+        var partial = Partial(2, 8, 5, 20, 25, "provisional");
+        var measured = new List<ContextSnapshot>();
+        var counter = new Counter((candidate, _, _) =>
+        {
+            measured.Add(candidate);
+            return Task.FromResult(candidate.Provisional is null ? 10 : 101);
+        });
+        var result = await Assembler(() => new FixtureSnapshot(entries, 1), Profile(), counter)
+            .BuildAsync(Request(1), partial, true, TestToken);
+        Assert.Equal(ContextFitOutcome.Fitted, result.Outcome);
+        var fitted = Assert.IsType<ContextSnapshot>(result.Snapshot);
+        Assert.Same(partial, measured[0].Provisional);
+        Assert.Null(fitted.Provisional);
+        Assert.Single(fitted.Transcript);
+        Assert.Equal(1, Assert.Single(fitted.Omissions, o => o.Reason == ContextOmissionReason.ProvisionalExcluded).Count);
+        Assert.Same(measured[^1], fitted);
+    }
+
+    [Fact]
+    public async Task CancellationDuringProvisionalCountingDoesNotPublishThePartial()
+    {
+        var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var release = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var partial = Partial(1, 8, 1, 10, 20, "provisional");
+        var counter = new Counter((candidate, _, _) => { Assert.Same(partial, candidate.Provisional); entered.TrySetResult(); return release.Task; });
+        var assembler = Assembler(() => new FixtureSnapshot([], 0), Profile(), counter);
+        using var cancellation = new CancellationTokenSource();
+        try
+        {
+            Task<ContextFitResult> pending = assembler.BuildAsync(Request(0), partial, true, cancellation.Token);
+            await entered.Task.WaitAsync(TestToken);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending.WaitAsync(TimeSpan.FromSeconds(5), TestToken));
+            var busy = await assembler.BuildAsync(Request(0), partial, true, TestToken);
+            Assert.Equal(ContextFitOutcome.Busy, busy.Outcome);
+            Assert.Null(busy.Snapshot);
+        }
+        finally { release.TrySetResult(1); }
+    }
+
+    private static PartialSegment Partial(int n, int segment, int revision, long start, long end, string text) =>
+        new(Header(n), Segment(segment), new SegmentRevision(revision), Interval(start, end), text);
+
     private static AsyncPagedTranscriptContextAssembler Assembler(Func<FixtureSnapshot?> create, AssistanceProfileVersion? profile, Counter counter)
     {
         var reducer = new TranscriptPageReducer(new FixtureReader(create), new TranscriptCutoffReadLimits(100, 4096));

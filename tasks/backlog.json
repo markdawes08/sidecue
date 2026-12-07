@@ -4296,6 +4296,7 @@
         "SC-014L",
         "SC-014M",
         "SC-014N",
+        "SC-014O",
         "SC-014B",
         "SC-014C"
       ],
@@ -5010,6 +5011,65 @@
       "owner": null
     },
     {
+      "id": "SC-014O",
+      "phase": 2,
+      "title": "Include explicitly permitted provisional speech in paged context",
+      "status": "done",
+      "task_type": "implementation",
+      "parent_id": "SC-014",
+      "depends_on": [
+        "SC-001",
+        "SC-008D",
+        "SC-014A",
+        "SC-014N"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-014.md",
+      "scope": [
+        "Allow one caller-supplied immutable partial revision in local paged async context only with explicit per-request permission."
+      ],
+      "acceptance": [
+        "A permitted partial remains labelled provisional with its supplied revision, is asynchronously counted, and is removed or explicitly omitted when outside Clear, conflicting with a finalized segment, or trimmed to fit.",
+        "Without explicit permission no partial is included. Wrong-session or timeline inputs fail explicitly; later source changes cannot alter the frozen revision. Never write partial text into durable transcript history.",
+        "Preserve prior no-partial API, page limits, disposal-before-count, failure, cancellation and admission behavior."
+      ],
+      "validation": [
+        "Use synthetic tests for opt-in/off, captured revision, boundary crossing, finalized identity including Clear-excluded amendment, foreign session/timeline, tight budgets and cancellation; verify disposable encrypted stored history unchanged. Run affected Application and focused Infrastructure tests."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Context/",
+        "tests/Sidecue.Application.Tests/Context/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
+      ],
+      "out_of_scope": [
+        "No automatic current-partial authority, Desktop composition, live provider, consent UI, lifecycle/stale/send fencing, multi-timeline recovery or general long-meeting acceptance."
+      ],
+      "prerequisites": [
+        "SC-014N paged async assembler and SC-014D provisional selection complete; reviewed local SQLCipher binary available. Synthetic fixtures and counters only."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          2,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/SC-014O/2026-12-06.md"
+      ],
+      "follow_ups": [],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-014B",
       "phase": 2,
       "title": "Assemble bounded context with evidence provenance",
@@ -5036,7 +5096,8 @@
         "SC-014L",
         "SC-014M",
         "SC-014N",
-        "SC-015H"
+        "SC-015H",
+        "SC-014O"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-014.md",
@@ -5078,7 +5139,7 @@
       "evidence": [],
       "follow_ups": [
         "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate permitted transient partials and validate gap/source labels. Integrate SC-014M local paged context selection into the production lifecycle and extend it for general long-meeting support and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
+        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate SC-014O permitted transient partials with authoritative current-revision and audio-provenance checks, and validate gap/source labels. Integrate SC-014M local paged context selection into the production lifecycle and extend it for general long-meeting support and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
         "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
         "Integrate SC-014N and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
       ],
