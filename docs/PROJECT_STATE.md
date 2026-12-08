@@ -4,9 +4,11 @@ Updated December 8, 2026. The [backlog](../tasks/backlog.json) owns current task
 
 ## Next block on this PC
 
-**SC-010J · Preserve terminal speech failures through End.** An explicitly failed microphone stream and a cleanly stopped playback stream currently produce a complete drain. Start with the local two-source lifecycle fixture. Verify the outcome sent to finalization, including a failed run retired on Resume and a temporary degradation followed by a healthy stop. The [task card](tasks/SC-010.md#sc-010j) gives the scope. Run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-010K · Require a durable session before capture or reconciliation.** The full-session read treats a missing session as empty. Use the existing encrypted fixture to distinguish an absent session from a registered empty one at capture and recovery boundaries, while preserving the general reader's behavior. See the [task card](tasks/SC-010.md#sc-010k) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-The other midpoint corrections cover missing durable sessions (SC-010K), withdrawn partials exhausting active capacity (SC-010L), blocking credential lookup (SC-015I), and cancellation callbacks delaying shutdown (SC-016E). Each has its own local fixture and can be completed without a provider key, additional hardware or a VM.
+SC-010J now carries validated terminal speech failures through End, including a retired run and later provider epoch. The application suite passed 271 tests and replay passed 19 tests. These are synthetic checks. [Evidence](evidence/SC-010J/2026-12-08.md)
+
+Other midpoint corrections cover withdrawn partials exhausting active capacity (SC-010L), blocking credential lookup (SC-015I), and cancellation callbacks delaying shutdown (SC-016E). Each has its own local fixture and can be completed without a provider key, additional hardware or a VM.
 
 ## Architecture handoff
 

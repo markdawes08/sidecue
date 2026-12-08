@@ -46,6 +46,7 @@ public sealed class TranscriptPipeline
     private readonly Channel<TranscriptEvent> events;
     private long backpressureCount;
     private int started;
+    private int terminalSpeechFailure;
 
     public TranscriptPipeline(ISessionStore store, IStreamingTranscriber transcriber, int capacity, int projectionCapacity,
         int maximumEventBytes = 262_144)
@@ -86,6 +87,10 @@ public sealed class TranscriptPipeline
 
     /// <summary>True when interrupted sources may contain evidence the pipeline did not receive.</summary>
     public bool CoverageMayBeIncomplete { get; private set; }
+
+    /// <summary>Whether a validated source reported a terminal transcription failure.</summary>
+    /// <remarks>This remains true even if a later status is published or the run is retired.</remarks>
+    internal bool HasTerminalSpeechFailure => Volatile.Read(ref terminalSpeechFailure) != 0;
 
     /// <summary>Runs one session. Updates are delivered in the order processed by the writer.</summary>
     public async Task RunAsync(IReadOnlyList<TranscriptPipelineSource> sources,
@@ -199,6 +204,11 @@ public sealed class TranscriptPipeline
                         throw new InvalidOperationException("The transcriber returned an event for a different source.");
                     }
                     ValidateEvent(item, source.Request);
+                    // The upload gate can reject status events from a later provider
+                    // connection epoch. Such a terminal failure still makes the run
+                    // incomplete, even though it does not authorize that epoch's text.
+                    if (item is StreamStatus { State: TranscriptionStreamState.Failed })
+                        Interlocked.Exchange(ref terminalSpeechFailure, 1);
                     bool staging = false;
                     if (IsDurable(item) && stageEligible is not null)
                     {

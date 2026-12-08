@@ -468,6 +468,8 @@ public sealed partial class TranscriptCaptureLifecycleTests
         public Task FrameHeld(SourceIdentity source) => heldFrames[source].Task;
         public void ReleaseHeld(SourceIdentity source) => releases[source].TrySetResult();
         public void Send(TranscriptEvent item) => Assert.True(events[item.Header.Source].Writer.TryWrite(item));
+        public void SendFrom(SourceIdentity connection, TranscriptEvent item) =>
+            Assert.True(events[connection].Writer.TryWrite(item));
         public void Complete()
         {
             foreach (var channel in events.Values) channel.Writer.TryComplete();

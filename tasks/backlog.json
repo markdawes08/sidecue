@@ -3348,7 +3348,7 @@
       "id": "SC-010J",
       "phase": 1,
       "title": "Preserve terminal speech failures through End",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3391,7 +3391,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/SC-010J/2026-12-08.md"
       ],
       "blockers": [],
       "owner": null

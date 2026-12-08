@@ -42,6 +42,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
     private Run[] publishedRuns = [];
     private Run? active;
     private int recoveryFenced;
+    private bool retiredSpeechFailure;
     private bool recovering;
     private bool disposed;
     private SessionLifecycleCoordinator? lifecycle;
@@ -140,6 +141,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         {
             foreach (var previous in runs.Where(run => run.Task.IsCompletedSuccessfully).ToArray())
             {
+                retiredSpeechFailure |= previous.HasTerminalSpeechFailure;
                 runs.Remove(previous);
                 previous.Cancellation.Dispose();
             }
@@ -223,7 +225,8 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         if (await Task.WhenAny(all, timer).ConfigureAwait(false) == all)
         {
             await all.ConfigureAwait(false);
-            return new DrainOutcome(true);
+            lock (sync)
+                return new DrainOutcome(!retiredSpeechFailure && !pending.Any(run => run.HasTerminalSpeechFailure));
         }
         foreach (var run in pending) run.Gate.Seal();
         // After sealing no new stage can begin. Read staging first: a stage
@@ -457,6 +460,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
             this.owner = owner;
         }
         public TranscriptUploadGate Gate { get; }
+        public bool HasTerminalSpeechFailure => pipeline.HasTerminalSpeechFailure;
         public IReadOnlyList<TranscriptPipelineSource> Sources => batch.Sources;
         public CancellationTokenSource Cancellation { get; } = new();
         public Task Task { get; private set; } = Task.CompletedTask;
