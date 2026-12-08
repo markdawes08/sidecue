@@ -96,14 +96,18 @@ internal static class TranscriptJournal
         }
     }
 
-    internal static SessionSnapshot Read(SqliteConnection connection, SessionId session, CancellationToken ct)
+    internal static SessionSnapshot Read(SqliteConnection connection, SessionId session, CancellationToken ct) =>
+        ReadExisting(connection, session, ct)
+        ?? new SessionSnapshot(ContractVersion.Current, session, new TranscriptCommitVersion(0), []);
+
+    internal static SessionSnapshot? ReadExisting(SqliteConnection connection, SessionId session, CancellationToken ct)
     {
         try
         {
             using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
             using SqliteCommand version = Command(transaction, "SELECT transcript_version FROM sessions WHERE id = $session;");
             version.Parameters.AddWithValue("$session", Bytes(session.Value));
-            long committed = (long?)version.ExecuteScalar() ?? 0;
+            long? committed = (long?)version.ExecuteScalar();
             var entries = new List<CommittedTranscriptEntry>();
             using (SqliteCommand command = Command(transaction, SelectEntries +
                 "\nWHERE e.session_id = $session ORDER BY e.commit_version;"))
@@ -122,8 +126,13 @@ internal static class TranscriptJournal
                 }
             }
             ct.ThrowIfCancellationRequested();
+            // A missing registration with journal rows is corrupt history.
+            if (committed is null && entries.Count != 0)
+                throw CorruptHistory();
             transaction.Commit();
-            return new SessionSnapshot(ContractVersion.Current, session, new TranscriptCommitVersion(committed), entries);
+            return committed is long commitVersion
+                ? new SessionSnapshot(ContractVersion.Current, session, new TranscriptCommitVersion(commitVersion), entries)
+                : null;
         }
         catch (Exception exception) when (exception is SqliteException or InvalidCastException or InvalidOperationException or ArgumentException)
         {

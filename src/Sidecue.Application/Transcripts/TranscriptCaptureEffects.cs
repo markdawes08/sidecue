@@ -101,10 +101,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
             var outstanding = Volatile.Read(ref pendingCommit);
             if (outstanding is { IsCompleted: false })
                 throw new InvalidOperationException("A previous transcript write is still unresolved.");
-            var snapshot = await store.ReadSessionAsync(ownedSession, cancellationToken).ConfigureAwait(false);
-            if (snapshot.SessionId != ownedSession)
-                throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
-            recovery.ObserveSnapshot(snapshot);
+            await ObserveExistingSessionAsync(cancellationToken).ConfigureAwait(false);
             bool unconfirmedSource = false;
             foreach (var (item, gate) in recovery.PendingEntries())
             {
@@ -151,7 +148,16 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         }
         // Establish the last known durable revision even when the first new
         // transcript write fails before any receipt is returned.
-        await recoveryStore.ReadSessionAsync(session, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            await ObserveExistingSessionAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+        catch
+        {
+            SignalRecovery();
+            throw;
+        }
         var gate = new TranscriptUploadGate();
         var batch = await factory.OpenAsync(session, gate, cancellationToken).ConfigureAwait(false);
         try
@@ -268,6 +274,17 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         if (session != ownedSession) throw new ArgumentException("The effect belongs to another session.", nameof(session));
     }
 
+    private async Task ObserveExistingSessionAsync(CancellationToken cancellationToken)
+    {
+        var snapshot = await store.ReadExistingSessionAsync(ownedSession, cancellationToken).ConfigureAwait(false);
+        cancellationToken.ThrowIfCancellationRequested();
+        if (snapshot is null)
+            throw new InvalidOperationException("The session has no durable record.");
+        if (snapshot.SessionId != ownedSession)
+            throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
+        recovery.ObserveSnapshot(snapshot);
+    }
+
     private static async Task ObserveAsync(Task task) { try { await task.ConfigureAwait(false); } catch { } }
 
     internal async ValueTask<bool> TrackPending(TranscriptEvent item, TranscriptUploadGate gate, CancellationToken cancellationToken)
@@ -360,23 +377,11 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
             }
         }
 
-        public async Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct)
-        {
-            try
-            {
-                var snapshot = await innerStore.ReadSessionAsync(id, ct).ConfigureAwait(false);
-                if (snapshot.SessionId != id)
-                    throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
-                owner.recovery.ObserveSnapshot(snapshot);
-                return snapshot;
-            }
-            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch
-            {
-                owner.SignalRecovery();
-                throw;
-            }
-        }
+        public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) =>
+            innerStore.ReadSessionAsync(id, ct);
+
+        public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct) =>
+            innerStore.ReadExistingSessionAsync(id, ct);
 
         public async Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
         {

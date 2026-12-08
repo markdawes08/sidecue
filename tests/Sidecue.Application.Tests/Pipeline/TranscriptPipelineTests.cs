@@ -418,6 +418,9 @@ public sealed class TranscriptPipelineTests
                 new TranscriptCommitVersion(entries.Length), entries));
         }
 
+        public async Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct) =>
+            await ReadSessionAsync(id, ct);
+
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
         {
             ct.ThrowIfCancellationRequested();

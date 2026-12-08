@@ -3401,7 +3401,7 @@
       "id": "SC-010K",
       "phase": 1,
       "title": "Require a durable session before capture or reconciliation",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3450,7 +3450,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/SC-010K/2026-12-08.md"
       ],
       "blockers": [],
       "owner": null

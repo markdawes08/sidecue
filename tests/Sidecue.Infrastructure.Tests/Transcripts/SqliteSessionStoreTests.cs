@@ -19,6 +19,33 @@ public sealed class SqliteSessionStoreTests
     private static readonly SourceIdentity LaterSource = new(Session, Source, new StreamEpoch(3));
 
     [SqlCipherFact]
+    public async Task ExistingSessionReadDistinguishesRegisteredEmptyAndMissingHistory()
+    {
+        CancellationToken ct = TestContext.Current.CancellationToken;
+        using var database = new TestDatabase(ct);
+        await using SqliteSessionStore store = await database.OpenAsync(ct);
+        var missing = new SessionId(Id(5));
+
+        SessionSnapshot empty = Assert.IsType<SessionSnapshot>(await store.ReadExistingSessionAsync(Session, ct));
+        Assert.Equal(Session, empty.SessionId);
+        Assert.Equal(0L, empty.CommitVersion.Value);
+        Assert.Empty(empty.Entries);
+        Assert.Null(await store.ReadExistingSessionAsync(missing, ct));
+        SessionSnapshot legacy = await store.ReadSessionAsync(missing, ct);
+        Assert.Equal(missing, legacy.SessionId);
+        Assert.Equal(0L, legacy.CommitVersion.Value);
+        Assert.Empty(legacy.Entries);
+
+        FinalSegment final = Final(40, 1, 130);
+        await store.CommitTranscriptAsync(Write(final), ct);
+
+        SessionSnapshot persisted = Assert.IsType<SessionSnapshot>(await store.ReadExistingSessionAsync(Session, ct));
+        Assert.Equal(Session, persisted.SessionId);
+        Assert.Equal(1L, persisted.CommitVersion.Value);
+        AssertFinal(Assert.Single(persisted.Entries), final, 1);
+    }
+
+    [SqlCipherFact]
     public async Task ReorderedFinalsAndGapCommitInArrivalOrderAcrossStreamEpochs()
     {
         CancellationToken ct = TestContext.Current.CancellationToken;

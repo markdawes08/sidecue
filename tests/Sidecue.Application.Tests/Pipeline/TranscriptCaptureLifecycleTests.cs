@@ -318,7 +318,13 @@ public sealed partial class TranscriptCaptureLifecycleTests
     {
         private readonly object sync = new();
         private readonly List<CommittedTranscriptEntry> entries = [];
+        private int sessionRegistered = 1;
         private int started;
+        public bool SessionRegistered
+        {
+            get => Volatile.Read(ref sessionRegistered) != 0;
+            set => Volatile.Write(ref sessionRegistered, value ? 1 : 0);
+        }
         public bool BlockFirstWrite { get; init; }
         public bool IgnoreWriteCancellation { get; init; }
         public bool FailLookups { get; init; }
@@ -360,6 +366,12 @@ public sealed partial class TranscriptCaptureLifecycleTests
                 return Task.FromResult(new SessionSnapshot(ContractVersion.Current, session,
                     new TranscriptCommitVersion(entries.Count), entries));
             }
+        }
+
+        public async Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId session, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return SessionRegistered && session == Session ? await ReadSessionAsync(session, ct) : null;
         }
 
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)

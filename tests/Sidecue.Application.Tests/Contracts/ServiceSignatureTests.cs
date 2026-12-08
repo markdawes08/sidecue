@@ -123,6 +123,9 @@ public sealed class ServiceSignatureTests
                 [new CommittedTranscriptEntry(new TranscriptCommitVersion(1), write)]));
         }
 
+        public async Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct) =>
+            await ReadSessionAsync(id, ct);
+
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
         {
             Tokens.Add(ct);

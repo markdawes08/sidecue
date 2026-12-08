@@ -579,6 +579,7 @@ public sealed partial class TranscriptCaptureLifecycleTests
         public TaskCompletionSource ReleaseFailure { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public EventId? LastReplayedIdentity { get; private set; }
         public CommittedTranscriptEntry[] Entries => inner.Entries;
+        public void SetSessionRegistered(bool value) => inner.SessionRegistered = value;
         public void Restore() => Interlocked.Exchange(ref restored, 1);
 
         public async Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct)
@@ -599,6 +600,9 @@ public sealed partial class TranscriptCaptureLifecycleTests
         public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) =>
             inner.ReadSessionAsync(id, ct);
 
+        public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct) =>
+            inner.ReadExistingSessionAsync(id, ct);
+
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct) =>
             inner.LookupFinalizedSegmentAsync(source, segmentId, ct);
     }
@@ -610,6 +614,9 @@ public sealed partial class TranscriptCaptureLifecycleTests
 
         public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct) =>
             Task.FromException<SessionSnapshot>(new IOException("Synthetic storage failure."));
+
+        public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct) =>
+            Task.FromException<SessionSnapshot?>(new IOException("Synthetic storage failure."));
 
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct) =>
             Task.FromException<FinalizedSegmentLookup>(new IOException("Synthetic storage failure."));

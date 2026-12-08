@@ -193,6 +193,7 @@ interface ISessionStore
 {
     Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct);
     Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct);
+    Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct);
     Task<EndReceipt> EndAndEnqueueSummaryAsync(EndSessionWrite write, CancellationToken ct);
     Task SaveAssistArtifactAsync(AssistArtifact artifact, CancellationToken ct);
 }
@@ -207,6 +208,8 @@ interface IBackgroundJobStore
 ```
 
 `CommitReceipt` means the transaction committed, not merely that an item reached a queue. It contains the assigned transcript commit version and applied/no-op result. Ambiguous commit failures are resolved through idempotent IDs and rereading state, not blind duplicated inserts.
+
+Capture opening and recovery reconciliation use `ReadExistingSessionAsync` to require a session record and validate its full history in the same read. A registered session without entries returns a version-zero snapshot. An absent session returns null and blocks capture or retry.
 
 `EndAndEnqueueSummaryAsync` atomically persists terminal session state, transcript completeness, and a uniquely keyed summary job. The summary job references a fixed transcript version and profile/template version. A retry cannot silently run on a different evidence snapshot.
 

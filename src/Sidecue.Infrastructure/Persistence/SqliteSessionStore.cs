@@ -58,6 +58,15 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
         return Enqueue(connection => TranscriptJournal.Read(connection, id, ct), ct);
     }
 
+    public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct)
+    {
+        if (id.Value == Guid.Empty)
+        {
+            throw new ArgumentException("A session identity is required.", nameof(id));
+        }
+        return Enqueue(connection => TranscriptJournal.ReadExisting(connection, id, ct), ct);
+    }
+
     public Task<SessionSnapshot?> ReadThroughAsync(SessionId session, TranscriptCommitVersion cutoff,
         TranscriptCutoffReadLimits limits, CancellationToken cancellationToken)
     {

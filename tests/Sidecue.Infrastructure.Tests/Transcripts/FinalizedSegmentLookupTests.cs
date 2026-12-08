@@ -134,6 +134,9 @@ public sealed class FinalizedSegmentLookupTests
         var error = await Assert.ThrowsAsync<EncryptedDatabaseException>(() =>
             reopened.LookupFinalizedSegmentAsync(Primary, Segment, ct));
         Assert.DoesNotContain(SyntheticText, error.ToString(), StringComparison.Ordinal);
+        var readError = await Assert.ThrowsAsync<EncryptedDatabaseException>(() =>
+            reopened.ReadExistingSessionAsync(FirstSession, ct));
+        Assert.DoesNotContain(SyntheticText, readError.ToString(), StringComparison.Ordinal);
     }
 
     private static void AssertLookup(FinalizedSegmentLookup result, SourceIdentity source, SegmentId segment, bool found, long version)

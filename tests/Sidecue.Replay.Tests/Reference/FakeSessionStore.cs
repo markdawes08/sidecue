@@ -41,9 +41,18 @@ internal sealed class FakeSessionStore : ISessionStore
     {
         ct.ThrowIfCancellationRequested();
         _sessions.TryGetValue(id, out var entries);
-        return Task.FromResult(new SessionSnapshot(ContractVersion.Current, id,
-            new TranscriptCommitVersion(entries?.Count ?? 0), entries ?? []));
+        return Task.FromResult(Snapshot(id, entries ?? []));
     }
+
+    public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        return Task.FromResult<SessionSnapshot?>(
+            _sessions.TryGetValue(id, out var entries) ? Snapshot(id, entries) : null);
+    }
+
+    private static SessionSnapshot Snapshot(SessionId id, List<CommittedTranscriptEntry> entries) =>
+        new(ContractVersion.Current, id, new TranscriptCommitVersion(entries.Count), entries);
 
     public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
     {

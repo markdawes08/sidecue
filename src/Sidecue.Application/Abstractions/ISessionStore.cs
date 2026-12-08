@@ -35,4 +35,11 @@ public interface ISessionStore
     /// database resources and remains immutable after the operation completes.
     /// </remarks>
     Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct);
+
+    /// <summary>Read the full committed history of a registered session, or null if the session is absent.</summary>
+    /// <remarks>
+    /// Resolve session presence and validate the history in the same consistent read.
+    /// A registered session with no transcript entries returns an empty version-zero snapshot.
+    /// </remarks>
+    Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct);
 }

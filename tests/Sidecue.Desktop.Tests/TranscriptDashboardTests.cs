@@ -278,16 +278,19 @@ public sealed class TranscriptDashboardTests
 
         public Task<SessionSnapshot> ReadSessionAsync(SessionId session, CancellationToken ct)
         {
-            Assert.False(dispatcher.CheckAccess(), "The dispatcher must not perform storage work.");
-            ct.ThrowIfCancellationRequested();
-            return Task.FromResult(new SessionSnapshot(ContractVersion.Current, session,
-                new TranscriptCommitVersion(Entries.Count), Entries));
+            CheckReadAccess(ct);
+            return Task.FromResult(Snapshot(session));
+        }
+
+        public Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId session, CancellationToken ct)
+        {
+            CheckReadAccess(ct);
+            return Task.FromResult<SessionSnapshot?>(session == Session ? Snapshot(session) : null);
         }
 
         public Task<FinalizedSegmentLookup> LookupFinalizedSegmentAsync(SourceIdentity source, SegmentId segmentId, CancellationToken ct)
         {
-            Assert.False(dispatcher.CheckAccess(), "The dispatcher must not perform storage work.");
-            ct.ThrowIfCancellationRequested();
+            CheckReadAccess(ct);
             var session = Entries.Where(entry => entry.Write.Event.Header.Source.SessionId == source.SessionId).ToArray();
             bool finalized = session.Any(entry => entry.Write.Event.Header.Source == source && entry.Write.Event switch
             {
@@ -298,6 +301,15 @@ public sealed class TranscriptDashboardTests
             return Task.FromResult(new FinalizedSegmentLookup(ContractVersion.Current, source, segmentId, finalized,
                 new TranscriptCommitVersion(session.Length)));
         }
+
+        private void CheckReadAccess(CancellationToken ct)
+        {
+            Assert.False(dispatcher.CheckAccess(), "The dispatcher must not perform storage work.");
+            ct.ThrowIfCancellationRequested();
+        }
+
+        private SessionSnapshot Snapshot(SessionId session) =>
+            new(ContractVersion.Current, session, new TranscriptCommitVersion(Entries.Count), Entries);
     }
 
     private sealed class SyntheticTranscriber(Dispatcher dispatcher, params SourceIdentity[] sources) : IStreamingTranscriber
