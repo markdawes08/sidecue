@@ -2991,6 +2991,9 @@
         "SC-010J",
         "SC-010K",
         "SC-010L",
+        "SC-010M",
+        "SC-010N",
+        "SC-010O",
         "SC-010A",
         "SC-010B",
         "SC-010C"
@@ -3505,6 +3508,165 @@
       "owner": null
     },
     {
+      "id": "SC-010M",
+      "phase": 1,
+      "title": "Register a session and its source epochs in the encrypted store",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-008D",
+        "SC-010K",
+        "SC-012D",
+        "SC-014A"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Record a session, pinned non-secret configuration references and its initial timeline atomically on the existing writer. Register each source epoch there before its first durable event."
+      ],
+      "acceptance": [
+        "Identical retries preserve the original identity and configuration. Conflicting reuse fails without changing committed data. Capture requires a confirmed start."
+      ],
+      "validation": [
+        "Start without fixture SQL, register two sources and a later epoch, write one final, then reopen. Check replay and conflicting identity. Use SC-012D settlement to resolve ambiguous start."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Sessions/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Infrastructure.Tests/Transcripts/"
+      ],
+      "out_of_scope": [
+        "Physical devices, live speech and interrupted-session recovery belong to SC-010A/C and SC-012A."
+      ],
+      "prerequisites": [
+        "Use a disposable encrypted database, the reviewed DLL, pinned settings and the session-presence correction."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1
+        ],
+        "acceptance": [
+          1
+        ],
+        "validation": []
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010N",
+      "phase": 1,
+      "title": "Finalize a session and enqueue its summary in one transaction",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010J",
+        "SC-010M",
+        "SC-012E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Write terminal state, exact transcript version, completeness and one pending summary job to the same encrypted transaction. Pin profile, template and output kind."
+      ],
+      "acceptance": [
+        "An equivalent retry returns the same job and result. Conflicts fail. A recovery fence rejects superseded queued finalization. Reconcile ambiguous acknowledgement after settlement before retry."
+      ],
+      "validation": [
+        "End an incomplete synthetic session, retry, reopen and verify the stored version, completeness and single job. Interleave recovery with queued finalization and verify the outcome of both writes."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Sessions/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Infrastructure.Tests/Transcripts/"
+      ],
+      "out_of_scope": [
+        "Executing jobs, leases and retry belong to SC-024A. Shutdown interruption and tail verification belong to SC-012B."
+      ],
+      "prerequisites": [
+        "Use the reviewed local store, one registered session and the SC-012E settlement contract."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
+      "id": "SC-010O",
+      "phase": 1,
+      "title": "Run a durable two-source meeting through Desktop session composition",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-010",
+      "depends_on": [
+        "SC-007",
+        "SC-010L",
+        "SC-010N",
+        "SC-011E",
+        "SC-016E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-010.md",
+      "scope": [
+        "Create one per-meeting owner at the Desktop composition root using the existing lifecycle coordinator, transcript effects, bounded presentation feed and encrypted store. Inject synthetic capture and speech at the platform boundaries in the test."
+      ],
+      "acceptance": [
+        "One path can start, record both sources and a gap, end truthfully, settle, then reopen the exact durable history and the single summary job using real session operations."
+      ],
+      "validation": [
+        "Run one local encrypted Start-to-reopen scenario through the same construction SC-010A will wire into normal launch. Verify source, epoch, gap, commit version, terminal outcome and job identity without fixture SQL."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Desktop/",
+        "tests/Sidecue.Desktop.Tests/"
+      ],
+      "out_of_scope": [
+        "Live adapters, normal-shell enablement, installed native initialization, and physical verification remain on SC-010A/C and their gates. Synthetic implementations belong in tests."
+      ],
+      "prerequisites": [
+        "Use the reviewed SQLCipher build and an isolated disposable data directory."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          1
+        ],
+        "validation": []
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-010A",
       "phase": 1,
       "title": "Connect the bounded two-source transcript pipeline",
@@ -3522,14 +3684,15 @@
         "SC-010I",
         "SC-010J",
         "SC-010K",
-        "SC-010L"
+        "SC-010L",
+        "SC-010O"
       ],
       "requires_gates": [
         "G0"
       ],
       "instruction_file": "docs/tasks/SC-010.md",
       "scope": [
-        "Compose the D/E path with Windows capture, normalization, the enabled Deepgram adapter and the encrypted writer at the Desktop composition root. Resolve the pinned provider's credential through current-user DPAPI. Register session, timeline and stream identities before writes. Allocate disjoint speech epochs across capture runs and provider reconnects.",
+        "Supply Windows capture, normalization, enabled Deepgram and the encrypted writer through the SC-010O Desktop construction. Resolve the configured credential via current-user DPAPI. Map capture epochs to uniquely registered speech epochs with SC-010M before any writes, across device reopen and reconnect.",
         "Expose partial/final transcript events, gaps and queue pressure to the session controller while preserving source/timeline/epoch metadata."
       ],
       "acceptance": [
@@ -3538,7 +3701,8 @@
       ],
       "validation": [
         "Reuse D/E's deterministic ordering and backpressure cases. Verify reopened synthetic records through the actual writer and production composition, including a capture-status gap, a provisional retraction and a provider reconnect.",
-        "Adapt Windows capture's active-opening run to the lifecycle's inert lease and nonblocking acquisition/upload fence; verify pause and end races through the composed pipeline."
+        "Adapt Windows capture's active-opening run to the lifecycle's inert lease and nonblocking acquisition/upload fence; verify pause and end races through the composed pipeline.",
+        "Exercise device reopen followed by a speech reconnect. Verify confirmed send intervals remain tied to the correct capture/speech identities and a late old-epoch event is isolated."
       ],
       "owned_areas": [
         "src/Sidecue.Desktop/",
@@ -3550,7 +3714,7 @@
         "No failure-recovery UI, real-device verification or new provider protocol behavior."
       ],
       "prerequisites": [
-        "SC-003/007/008/009 complete, G0 passed, and D/E/G/H/I/J/K/L available for adapter integration."
+        "SC-003/007/008/009 complete, G0 passed and SC-010O session composition verified locally."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -3567,7 +3731,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/planning/2026-12-08-architecture.md"
       ],
       "follow_ups": [
         "Adapt the active-opening Windows capture run to the lifecycle's inert lease and synchronous nonblocking capture/upload fence; verify pause/end races using the composed pipeline.",
@@ -3601,7 +3766,8 @@
       "instruction_file": "docs/tasks/SC-010.md",
       "scope": [
         "Connect the F failure path to A's production composition. Route failed/ambiguous persistence outcomes into RecoveryRequired without depending on the failing store to report them.",
-        "Bound retained unsaved text, stop new capture before it fills, and expose saved versus unsaved state explicitly."
+        "Bound retained unsaved text, stop new capture before it fills, and expose saved versus unsaved state explicitly.",
+        "Have the session owner expose settlement for cleanup and admitted writes while the app owns the store. Verify teardown, reconciliation and safe reuse after a delayed write."
       ],
       "acceptance": [
         "Disk-full/locked-store simulations stop acquisition and never report an uncommitted segment as saved.",
@@ -3637,11 +3803,12 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/planning/2026-12-08-architecture.md"
       ],
       "follow_ups": [
         "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending. Ensure finalization invocation returns a task for every admitted operation, and retain resources through SC-012E settlement and other pending effects.",
-        "Verify full-history integrity checks on session open and recovery with the production encrypted store. SC-010G checks the latest version during targeted reads but does not rescan intermediate history on every partial.",
+        "Verify full-history integrity at open and recovery using bounded, consistent reads off the writer queue. Exercise writer progress and detection of an invalid intermediate entry. Preserve the SC-010G targeted lookup on each partial.",
         "Give storage owners an observable settlement point for outstanding pipeline cleanup and ambiguous writes before reuse or disposal. Check a delayed write during shutdown."
       ],
       "blockers": [],
@@ -3742,6 +3909,7 @@
       "task_type": "group",
       "children": [
         "SC-011D",
+        "SC-011E",
         "SC-011A",
         "SC-011B",
         "SC-011C"
@@ -3801,6 +3969,59 @@
       ],
       "blockers": [],
       "owner": "codex-root"
+    },
+    {
+      "id": "SC-011E",
+      "phase": 1,
+      "title": "Let the transcript display catch up without holding the writer",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-011",
+      "depends_on": [
+        "SC-007",
+        "SC-010L",
+        "SC-011D",
+        "SC-014K"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-011.md",
+      "scope": [
+        "Add a bounded presentation feed. Coalesce provisional changes and retractions by revision, retain recovery and unsaved status independently, and publish receipt-confirmed commit progress after initialization from verified history."
+      ],
+      "acceptance": [
+        "The writer can commit while a subscriber stalls or detaches. Resume from the last applied cursor using bounded journal pages at a fixed cutoff. A failed read keeps catch-up pending and any transient loss is explicit."
+      ],
+      "validation": [
+        "Hold and detach a synthetic subscriber during two-source writes including an amendment and a gap. Verify bounded retention, continued commits and ordered catch-up without duplicate rows, stale partials or lost recovery status."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Transcripts/",
+        "tests/Sidecue.Application.Tests/Pipeline/"
+      ],
+      "out_of_scope": [
+        "WPF hosting, long scrolling and actual dispatcher measurements remain on SC-011B."
+      ],
+      "prerequisites": [
+        "Use a synthetic two-source session, the corrected retraction behavior and existing bounded page/snapshot reader contracts."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          2
+        ],
+        "acceptance": [
+          2
+        ],
+        "validation": [
+          2
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
+      "blockers": [],
+      "owner": null
     },
     {
       "id": "SC-011A",
@@ -3866,7 +4087,8 @@
         "SC-007",
         "SC-010",
         "SC-011A",
-        "SC-011D"
+        "SC-011D",
+        "SC-011E"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-011.md",
@@ -3879,7 +4101,8 @@
         "A representative long replay keeps scrolling and control input responsive within recorded test conditions."
       ],
       "validation": [
-        "UI Automation covers start/pause/end and degraded states; load a fixed long replay and measure dispatcher/control response."
+        "UI Automation covers start/pause/end and degraded states; load a fixed long replay and measure dispatcher/control response.",
+        "Exercise detach and catch-up in the existing WPF long replay using SC-011E and bounded scrollback. Check amendments, gaps and retained recovery status while the dispatcher is delayed."
       ],
       "owned_areas": [
         "src/Sidecue.Desktop/Views/Session/",
@@ -3908,7 +4131,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/planning/2026-12-08-architecture.md"
       ],
       "follow_ups": [
         "Host the SC-011D view in a bounded layout so its virtualized list retains its viewport, and connect the source labels and feed to the running session.",
@@ -4117,7 +4341,8 @@
       "instruction_file": "docs/tasks/SC-012.md",
       "scope": [
         "Persist lifecycle transitions and detect nonterminal sessions left by an unclean application exit.",
-        "Reopen committed transcript evidence in Interrupted state without comparing monotonic clocks across process lifetimes or inventing lost audio."
+        "Reopen committed transcript evidence in Interrupted state without comparing monotonic clocks across process lifetimes or inventing lost audio.",
+        "Use the SC-010M registration and SC-010N terminal/job records for interrupted-state detection, startup reconciliation and recovery transitions."
       ],
       "acceptance": [
         "Restart returns exactly committed records and retained source/timeline identities; missing normal End does not discard history.",
@@ -4149,7 +4374,9 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "follow_ups": [
         "Verify keyed start and finalization reconciliation, real write-admission fencing and interruption recovery with the actual store. Before releasing storage or reconciling, the owner must await SC-012D/E settlement, lifecycle shutdown and all other outstanding store effects.",
         "Handle each recovered transcript timeline explicitly when presenting history. The SC-011D view model pins one timeline and must not compare monotonic offsets across process lifetimes."
@@ -4174,7 +4401,8 @@
       "instruction_file": "docs/tasks/SC-012.md",
       "scope": [
         "Implement bounded provider drain on End and persist completeness without promoting partial text to final evidence.",
-        "Retain an unresolved provisional tail only under the documented data rules when the provider never finalizes."
+        "Retain an unresolved provisional tail only under the documented data rules when the provider never finalizes.",
+        "Use the SC-010N End transaction for completeness and its single pinned job when verifying interrupted stop and provisional tails."
       ],
       "acceptance": [
         "Stop finishes within its configured bound and identifies incomplete ending/tail evidence.",
@@ -4207,7 +4435,9 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "blockers": [],
       "owner": null
     },
@@ -5289,11 +5519,14 @@
       ],
       "validation": [
         "Test empty/long input, exact budget edges, oversized evidence and insufficient output reserve.",
-        "Assert source references survive compaction and the persistent transcript is unchanged after trimming and clear-boundary assembly."
+        "Assert source references survive compaction and the persistent transcript is unchanged after trimming and clear-boundary assembly.",
+        "Use the production formatter with synthetic counts, including a nonadditive example, and a history beyond the current reducer cap. Check latest revision at the cutoff before Clear, multiple timelines and full-history preservation."
       ],
       "owned_areas": [
         "src/Sidecue.Application/Context/",
-        "tests/Sidecue.Application.Tests/Context/"
+        "tests/Sidecue.Application.Tests/Context/",
+        "src/Sidecue.Infrastructure/Persistence/",
+        "tests/Sidecue.Infrastructure.Tests/Context/"
       ],
       "out_of_scope": [
         "No provider requests, real document retrieval algorithm or automatic suggestions; use supplied evidence through existing seams."
@@ -5314,12 +5547,13 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "follow_ups": [
-        "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff. SC-014D rejects foreign-timeline evidence.",
-        "Integrate SC-014G/H stored assembly with production lifecycle authority, trusted source provenance and reviewed consent; integrate SC-014O permitted transient partials with authoritative current-revision and audio-provenance checks, and validate gap/source labels. Integrate SC-014M local paged context selection into the production lifecycle and extend it for general long-meeting support and user-facing capacity handling for valid sessions exceeding SC-014I limits; preserve full transcript and long-meeting acceptance.",
-        "Evaluate the bounded recency-selection heuristic with the production counter and request format. Nonadditive counts can leave another fitting combination unselected.",
-        "Integrate SC-014N and SC-015D with a trusted immutable profile and enabled provider. Enforce explicit consent, bound total repeated transmissions and cost, fence count/send admission and stale results, and handle typed provider errors for users."
+        "Handle recovered histories spanning multiple timeline epochs without comparing offsets or changing the exact session cutoff.",
+        "Build the bounded permitted local candidate from the exact cutoff, pinned profile, verified current partial and confirmed audio provenance. Check caller permissions and trusted source/gap labels. Use purpose-specific bounded reads over existing history for long meetings and surface capacity limits.",
+        "Evaluate the recency heuristic against the production format using synthetic counts. SC-015C compares selection and omissions with the real formatted count in the explicitly authorized smoke. SC-015J and SC-016 enforce shared limits, provider approval and request validity at every external attempt."
       ],
       "blockers": [],
       "owner": null
@@ -5341,7 +5575,8 @@
       "instruction_file": "docs/tasks/SC-014.md",
       "scope": [
         "Create immutable request snapshots pinning transcript commit revision, context epoch, profile version, provider/model configuration and output budget.",
-        "Reject stale assembly results when clear-context or session changes invalidate their inputs."
+        "Reject stale assembly results when clear-context or session changes invalidate their inputs.",
+        "Freeze locally permitted input and recheck the session and context epoch before returning. The later send checks remain mandatory even after a successful local freeze."
       ],
       "acceptance": [
         "Later transcript/profile edits cannot mutate a previously assembled snapshot or relabel an earlier artifact.",
@@ -5375,7 +5610,9 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "blockers": [],
       "owner": null
     },
@@ -5422,6 +5659,7 @@
         "SC-015G",
         "SC-015H",
         "SC-015I",
+        "SC-015J",
         "SC-015C"
       ],
       "instruction_file": "docs/IMPLEMENTATION_PLAN.md"
@@ -5891,6 +6129,63 @@
       "owner": null
     },
     {
+      "id": "SC-015J",
+      "phase": 2,
+      "title": "Authorize and bound every OpenAI transmission for one request",
+      "status": "planned",
+      "task_type": "implementation",
+      "parent_id": "SC-015",
+      "depends_on": [
+        "SC-001",
+        "SC-014D",
+        "SC-015H",
+        "SC-015I",
+        "SC-016E"
+      ],
+      "requires_gates": [],
+      "instruction_file": "docs/tasks/SC-015.md",
+      "scope": [
+        "Enforce one request-scoped authorization at actual transport handoff for the pinned destination and permitted evidence. Count every count, generation and retry submission against common attempt and encoded-body-byte limits."
+      ],
+      "acceptance": [
+        "Order handoff against revocation after any credential wait or retry delay. An uncertain attempt consumes budget. Surface content-free denials or budget exhaustion. Pause and Hide preserve otherwise authorized work."
+      ],
+      "validation": [
+        "Use a synthetic authority and in-process handler. Observe bytes and attempts across fitting, generation and retry. Revoke on each side of handoff and verify no later submission."
+      ],
+      "owned_areas": [
+        "src/Sidecue.Application/Assistance/",
+        "src/Sidecue.Infrastructure/Generation/",
+        "tests/Sidecue.Infrastructure.Tests/Generation/"
+      ],
+      "out_of_scope": [
+        "Runtime issuance belongs to SC-016, settings to SC-018A and live verification to SC-015C."
+      ],
+      "prerequisites": [
+        "Use existing formatted payload fixtures, the provider deadline correction and the lifecycle callback correction."
+      ],
+      "requires_interactive_windows_evidence": false,
+      "parent_coverage": {
+        "scope": [
+          1,
+          3
+        ],
+        "acceptance": [
+          1,
+          2,
+          3
+        ],
+        "validation": [
+          1
+        ]
+      },
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
+      "blockers": [],
+      "owner": null
+    },
+    {
       "id": "SC-015C",
       "phase": 2,
       "title": "Verify a configured generation provider with synthetic input",
@@ -5906,7 +6201,8 @@
         "SC-015E",
         "SC-015F",
         "SC-015G",
-        "SC-015I"
+        "SC-015I",
+        "SC-015J"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-015.md",
@@ -5920,7 +6216,8 @@
       ],
       "validation": [
         "Observe partial text and terminal state on one controlled request and exercise cancellation using the configured adapter.",
-        "Inspect diagnostics for prompt/key/reasoning leakage and record missing usage explicitly."
+        "Inspect diagnostics for prompt/key/reasoning leakage and record missing usage explicitly.",
+        "Use an explicit request-scoped synthetic grant through SC-015J. Within the planned smoke, compare the local selection, omissions and output reserve with the actual formatted input count. Record content-free results."
       ],
       "owned_areas": [
         "docs/evidence/SC-015C/",
@@ -5948,7 +6245,9 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "blockers": [],
       "owner": null
     },
@@ -6168,6 +6467,7 @@
       "status": "planned",
       "depends_on": [
         "SC-007",
+        "SC-010O",
         "SC-014",
         "SC-015",
         "SC-016A",
@@ -6196,13 +6496,16 @@
       ],
       "requires_interactive_windows_evidence": false,
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/planning/2026-12-08-architecture.md"
       ],
       "follow_ups": [
         "Check session, epoch and request fences at the serialized publication boundary; a prior IsCurrent check followed by an unsynchronized UI update is insufficient.",
         "Integrate the lifecycle-bound projection with the actual serialized UI mutation and reject snapshots made stale after they were returned.",
         "Use the lifecycle-owned SC-016D pump in product composition, fence provider-send admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary.",
-        "Avoid copying the accumulated answer for each internal fence or state check under the lifecycle lock. Check a many-delta synthetic stream and interleaved Clear while preserving immutable published snapshots."
+        "Avoid copying the accumulated answer for each internal fence or state check under the lifecycle lock. Check a many-delta synthetic stream and interleaved Clear while preserving immutable published snapshots.",
+        "Issue and revoke SC-015J authority for permitted evidence, destination and shared limits across every count, retry and generation send. Enforce the total cost allowance for billable attempts using pinned model limits and output reservations, including ambiguous retries. Reject stale requests and surface typed provider, capacity and budget outcomes to the caller.",
+        "Resolve the pinned profile per request through the session pump with shared admission through cleanup. An exact final count can be reused only against the same frozen request, configuration and full count-relevant payload. Otherwise use the existing exact count."
       ],
       "blockers": [],
       "owner": null,
@@ -6688,7 +6991,8 @@
       ],
       "validation": [
         "Replay short fictional technical and governance examples through fake generation responses.",
-        "Test action metadata, empty context and unsupported factual claims with the fixed action rubric."
+        "Test action metadata, empty context and unsupported factual claims with the fixed action rubric.",
+        "Disable the enabled generation configuration while a count is pending and verify SC-016/015J prevent a later submission. Present content-free failure or budget feedback."
       ],
       "owned_areas": [
         "src/Sidecue.Application/Actions/",
@@ -6717,7 +7021,9 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "follow_ups": [
         "Before wiring desktop generation, connect the SC-015B configuration to explicit user provider enablement and protected credentials. Handle configuration changes and cancellation without sending to a disabled provider. First-run setup remains on SC-030A.",
         "Define whether and how the saved profile follow-up template applies to Follow-up questions, and persist the pinned action/template/profile/model identity with the integrated artifact."
@@ -6750,7 +7056,8 @@
       ],
       "validation": [
         "Test profile switching during a request, detailed-mode submission, unavailable usage and cancelled partial output.",
-        "Check view-model bindings and keyboard access without a live provider."
+        "Check view-model bindings and keyboard access without a live provider.",
+        "Switch profile and detail mode while an earlier request is outstanding. Check the old response keeps its metadata and only the new request uses the new settings after shared cleanup."
       ],
       "owned_areas": [
         "src/Sidecue.Desktop/Views/Overlay/",
@@ -6776,7 +7083,9 @@
           2
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "blockers": [],
       "owner": null
     },
@@ -7850,12 +8159,13 @@
       "depends_on": [
         "SC-012",
         "SC-014",
-        "SC-015"
+        "SC-015",
+        "SC-010N"
       ],
       "requires_gates": [],
       "instruction_file": "docs/tasks/SC-024.md",
       "scope": [
-        "Atomically finalize the session and enqueue one uniquely keyed job referencing fixed transcript/profile versions.",
+        "Consume SC-010N's uniquely keyed job from the transaction that finalizes the session. Verify the stored transcript and profile/template versions at the producer-to-worker boundary.",
         "Implement bounded claiming, expiring leases, fencing and retry/failure states using the existing job-store contracts."
       ],
       "acceptance": [
@@ -7864,7 +8174,8 @@
       ],
       "validation": [
         "Kill/restart the test process around enqueue and claim boundaries and inject transient/permanent generation failures through a fake worker.",
-        "Assert immutable input references, unique job identity, lease fencing and bounded retry without generating real notes."
+        "Assert immutable input references, unique job identity, lease fencing and bounded retry without generating real notes.",
+        "Create the job through SC-010N before exercising crash/claim/retry cases. Reuse its identity and stored inputs."
       ],
       "owned_areas": [
         "src/Sidecue.Infrastructure/Jobs/",
@@ -7875,7 +8186,7 @@
         "No production notes prompts, evidence-quality evaluation or user-edit versioning yet."
       ],
       "prerequisites": [
-        "Session recovery, encrypted transactional persistence and background-job contracts are implemented."
+        "Session recovery, encrypted transactions and the SC-010N durable End and pending job are available."
       ],
       "requires_interactive_windows_evidence": false,
       "parent_coverage": {
@@ -7889,7 +8200,9 @@
           1
         ]
       },
-      "evidence": [],
+      "evidence": [
+        "docs/evidence/planning/2026-12-08-architecture.md"
+      ],
       "blockers": [],
       "owner": null
     },

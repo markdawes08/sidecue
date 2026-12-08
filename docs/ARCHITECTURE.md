@@ -64,6 +64,16 @@ Preserve source/timeline metadata before normalization. Capture callbacks enqueu
 
 The session controller owns lifecycle. A transcript reconciler owns revisions and committed final segments. A request coordinator freezes context, applies priorities, cancels superseded work, and rejects stale output. The UI renders events and commands without owning those rules.
 
+### Meeting and request ownership
+
+Desktop owns the app-lifetime encrypted store and creates one session scope per meeting. The scope holds the existing Application lifecycle coordinator, clock, capture leases, transcript effects and their outstanding operations. It keeps those resources alive until admitted work settles. A window can detach or close independently. Only the session owner can authorize new acquisition or a new source epoch. The normal Desktop path and the local integration fixture use the same construction, with synthetic capture and speech supplied by the test. [Session ownership decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
+
+| Boundary | Production rule |
+| --- | --- |
+| Capture to history | The existing encrypted writer registers a session, its pinned settings, timeline and source epochs before their first use. End commits the final transcript version, completeness and one frozen summary job in one transaction. The later job worker claims that row. |
+| History to dashboard | The journal owns committed finals, amendments and gaps. A bounded feed reports receipt-confirmed progress and current transient state. Subscribers page forward from their last applied commit version. Recovery and unsaved status remain readable in memory during a store failure. |
+| History to assistance | Local selection resolves the permitted evidence at the frozen cutoff and Clear boundary. Fitting and generation share a request-scoped authorization for the enabled provider. Each remote count, send and retry checks that authority and consumes the same bounded allowance. |
+
 An answer uses recent transcript, source-linked summary, retrieved evidence, selected profile, and optional approved image. It does not repeatedly upload the entire saved meeting. The initial context/output budgets and queue sizes in the source architecture are tuning defaults, not verified performance or provider limits.
 
 SQLite has one serialized writer. Keep user data in `%LocalAppData%/SidecueData`, outside Velopack's RootAppDir. Normalized model context, final transcript storage, and user-edited artifacts must not share a mutable scratch record.

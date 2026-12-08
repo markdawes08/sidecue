@@ -43,6 +43,8 @@ The first version has local capture and storage with cloud transcription, genera
 | Imported document consumes excessive resources or executes content | File/size/page/time limits; passive parsers; no macros or embedded code | Malformed/oversized fixture suite; bounded resource metrics |
 | Replayed/late events alter another meeting or answer | Session, stream epoch, segment revision, context epoch, request ID, and idempotency checks | Deterministic duplicate/out-of-order/cancellation fixtures |
 
+A remote token count discloses the formatted candidate to the provider. Every candidate must already fit the permitted evidence scope before its first count. Counts, generation and retries share the request's transmission allowance. The configured destination and current request authority are checked at local transport handoff, including after credential lookup and retry delays. [Design decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
+
 ## Secrets and credentials
 
 Use current-user DPAPI for credentials and the randomly generated SQLCipher key. A successful encrypted database connection is a phase-zero proof requirement. Keep secrets out of public command arguments and outputs. Test fixtures use unmistakably synthetic values. A shipped desktop binary must not contain a service-owned master API key.

@@ -136,6 +136,8 @@ Atomically commit the terminal session state, final transcript version/completen
 
 Summary generation uses committed finalized evidence and reports relevant incompleteness. It does not silently treat a provisional tail as confirmed speech. If users later correct or confirm text, create an explicit revision and a new generation request.
 
+The planned SC-010N transaction is the producer of this job. SC-024A claims the same pending row using its fixed input identity. Recovery rereads an ambiguous End after settlement before retrying. [Design decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
+
 ## Crash and restart recovery
 
 On startup, open and validate the encrypted store before starting capture. Find sessions left in Starting, Listening, Paused, or Stopping and mark them Interrupted when possible. Do not automatically resume microphone access after a crash.

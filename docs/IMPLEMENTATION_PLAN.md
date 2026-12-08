@@ -41,21 +41,21 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Dashboard | After SC-010D, SC-011D presents transcript revisions and gaps in the WPF view using a test harness. | SC-011A/B/C require the integrated SC-010 pipeline for diagnostics, controls, responsiveness and export. |
 | Context | SC-014D assembles a bounded request from a frozen synthetic transcript and versioned profile. | SC-014B/C require full SC-008 for integrated evidence assembly and request freezing. SC-008C retains independent clean-Windows verification through SC-004. |
 | Local gap provenance | SC-014F retains bounded transcript-gap details in frozen and fitted local snapshots. | SC-015F formats and counts the bounded details; SC-014B retains actual-store integration and trusted provenance. [Sequencing decision](DECISIONS.md#adr-029-local-gap-provenance) |
-| Local stored context | SC-014G connects a synthetic transcript-only request to local transcript and pinned-profile store interfaces, including exact historical cutoffs. | SC-014H adds direct cutoff reads; SC-014B/C retain fixed resource bounds, session authority, production integration, consent and lifecycle fencing. [Sequencing decision](DECISIONS.md#adr-034-local-stored-context) |
+| Local stored context | SC-014G connects a synthetic transcript-only request to local transcript and pinned-profile store interfaces, including exact historical cutoffs. | SC-014H adds direct cutoff reads. SC-014B/C own bounded local selection and session provenance. SC-015J/016 own external admission. [Sequencing decision](DECISIONS.md#adr-034-local-stored-context) |
 | Direct cutoff reads | SC-014H reads an exact local transcript prefix without materializing later event payloads and distinguishes a missing session from an empty one. | SC-014I adds fail-closed input ceilings; SC-014B retains paging and full integration, and SC-010B retains full-history recovery checks. [Sequencing decision](DECISIONS.md#adr-035-local-cutoff-reads) |
 | Cutoff-read safety limits | SC-014I rejects oversized local prefixes before managed payload decoding. | SC-014B retains paged selection and long-meeting acceptance; SC-006A verifies native-function compatibility. [Sequencing decision](DECISIONS.md#adr-036-cutoff-read-safety-limits) |
 | Bounded transcript pages | SC-014J reads one individually consistent, bounded journal page at a fixed cutoff. | SC-014B retains cross-page consistency, selection and long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-037-bounded-local-transcript-pages) |
 | Consistent page snapshot | SC-014K holds one bounded encrypted read snapshot across journal pages without holding the writer. | SC-014B retains traversal integration, selection and long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-038-bounded-encrypted-read-snapshots) |
 | Bounded page reduction | SC-014L reduces one consistent page snapshot to latest revisions and gap provenance with explicit retained-input limits. | SC-014B retains context assembly integration and general long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-039-bounded-reduction-of-transcript-pages) |
-| Local paged context | SC-014M connects reduced transcript pages to shared context selection using a synthetic counter. | SC-014B/C and SC-016 retain lifecycle, consent, production integration and general long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-040-local-context-assembly-from-reduced-pages) |
-| Paged asynchronous fitting | SC-014N fits local paged context with bounded synthetic asynchronous counts. | SC-014B/C and SC-016 retain production consent, lifecycle fencing and long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-041-asynchronous-fitting-for-paged-local-context) |
-| Paged formatted-generation verification | SC-015H checks paged encrypted-store context against the real formatter with a fake transport. | SC-014B/C, SC-015C and SC-016 retain consent, live verification, lifecycle fencing and general long-meeting acceptance. [Sequencing decision](DECISIONS.md#adr-042-verify-the-paged-formatted-generation-seam) |
-| Paged provisional context | SC-014O adds an explicitly permitted caller-supplied partial revision to local paged async fitting. | SC-014B/C and SC-016 retain current-partial authority, consent, lifecycle fencing and production integration. [Sequencing decision](DECISIONS.md#adr-043-explicit-provisional-text-in-paged-context) |
-| Asynchronous context fitting | SC-014E fits a frozen transcript snapshot using bounded synthetic asynchronous counts. | SC-014B/C and SC-016 retain exact provider formatting, explicit enablement, send fencing and stale-request integration. [Sequencing decision](DECISIONS.md#adr-026-local-asynchronous-context-fitting) |
-| Formatted context counting | SC-015D connects the fitter to the existing OpenAI formatter and shared bounded transport using synthetic fixtures. | SC-014B/C and SC-016 retain consent, real count admission, typed failures and stale-request fencing. [Sequencing decision](DECISIONS.md#adr-027-local-formatted-context-counting) |
-| Typed counting failures | SC-015E preserves content-free provider failure categories through local context fitting. | SC-014B/C and SC-016 retain user-facing handling, consent, admission and lifecycle fencing; SC-015C retains live verification. [Sequencing decision](DECISIONS.md#adr-028-local-typed-counting-failures) |
-| Formatted gap provenance | SC-015F formats and counts bounded synthetic gap details with request-local labels. | SC-014B/C and SC-016 retain actual-store provenance, consent and lifecycle fencing; SC-015C retains live verification. [Sequencing decision](DECISIONS.md#adr-030-formatted-gap-provenance) |
-| Request-local source labels | SC-015G relates transcript, provisional and gap evidence using anonymous request-local audio source labels. | SC-014B retains trusted store integration and consent; SC-016 and SC-015C retain lifecycle and live verification. [Sequencing decision](DECISIONS.md#adr-032-request-local-source-labels) |
+| Local paged context | SC-014M connects reduced transcript pages to shared context selection using a synthetic counter. | SC-014B/C own long-meeting selection. SC-015J/016 own external admission and runtime integration. [Sequencing decision](DECISIONS.md#adr-040-local-context-assembly-from-reduced-pages) |
+| Paged asynchronous fitting | SC-014N fits local paged context with bounded synthetic asynchronous counts. | SC-014B/C verify local long-meeting fit. SC-015J/016 authorize external fitting attempts. [Sequencing decision](DECISIONS.md#adr-041-asynchronous-fitting-for-paged-local-context) |
+| Paged formatted-generation verification | SC-015H checks paged encrypted-store context against the real formatter with a fake transport. | SC-014B/C own local selection, SC-015J/016 govern submissions, and SC-015C verifies a real provider. [Sequencing decision](DECISIONS.md#adr-042-verify-the-paged-formatted-generation-seam) |
+| Paged provisional context | SC-014O adds an explicitly permitted caller-supplied partial revision to local paged async fitting. | SC-014B/C verify provisional provenance. SC-015J/016 govern submission of the resulting evidence. [Sequencing decision](DECISIONS.md#adr-043-explicit-provisional-text-in-paged-context) |
+| Asynchronous context fitting | SC-014E fits a frozen transcript snapshot using bounded synthetic asynchronous counts. | SC-014B/C verify local formatted candidates. SC-015J/016 check external counts, stale requests and actual sends. [Sequencing decision](DECISIONS.md#adr-026-local-asynchronous-context-fitting) |
+| Formatted context counting | SC-015D connects the fitter to the existing OpenAI formatter and shared bounded transport using synthetic fixtures. | SC-015J/016 govern real count admission, typed failures and stale requests. [Sequencing decision](DECISIONS.md#adr-027-local-formatted-context-counting) |
+| Typed counting failures | SC-015E preserves content-free provider failure categories through local context fitting. | SC-015J/016 enforce admission and return typed outcomes for SC-018A to present. SC-015C verifies live behavior. [Sequencing decision](DECISIONS.md#adr-028-local-typed-counting-failures) |
+| Formatted gap provenance | SC-015F formats and counts bounded synthetic gap details with request-local labels. | SC-014B/C own store provenance. SC-015J/016 govern sends and SC-015C verifies live behavior. [Sequencing decision](DECISIONS.md#adr-030-formatted-gap-provenance) |
+| Request-local source labels | SC-015G relates transcript, provisional and gap evidence using anonymous request-local audio source labels. | SC-014B owns trusted source mapping. SC-015J/016 govern permitted disclosures and SC-015C verifies live behavior. [Sequencing decision](DECISIONS.md#adr-032-request-local-source-labels) |
 | Session-start deadline | SC-012D bounds a locally unresolved durable-start wait and exposes a settlement signal. | SC-012A retains actual-store write admission, keyed reconciliation, interruption recovery and original dependencies. [Sequencing decision](DECISIONS.md#adr-024-local-durable-start-deadline) |
 | Session-finalization deadline | SC-012E bounds a locally unresolved finalization wait while retaining its settlement signal. | SC-010B and SC-012A retain actual-store recovery fencing and reconciliation. [Sequencing decision](DECISIONS.md#adr-025-local-finalization-deadline) |
 | Generation | After SC-014D, SC-015A normalizes a synthetic response through the production adapter. SC-015B exercises cancellation and retries with a test transport. | SC-015C requires full SC-014, explicit live-test mode, configured credentials and a pinned model. Request scheduling, manual actions and quality checks follow their existing prerequisites. |
@@ -67,6 +67,20 @@ These blocks use the product interfaces with synthetic inputs. Each ID is one pr
 | Full-answer navigation | SC-017E pages through a bounded synthetic answer in the reusable WPF view. | SC-017A retains overlay composition and authoritative UI publication; SC-017C retains physical focus and sharing checks. [Sequencing decision](DECISIONS.md#adr-031-local-full-answer-navigation) |
 | WPF test-host isolation | SC-017F mitigates recurring combined synthetic WPF timeouts in the answer, transcript and shell tests. | SC-017A retains integrated UI verification and follow-up on recurrence; the timeout cause remains unconfirmed. [Sequencing decision](DECISIONS.md#adr-033-local-wpf-test-host-isolation) |
 | Manual request shaping | SC-018D shapes the four actions with versioned product instructions using synthetic requests. | SC-018A/C retain coordinator/UI integration, durable metadata, insufficient-context UX and factual grounding evaluation. [Sequencing decision](DECISIONS.md#adr-021-versioned-local-action-instructions) |
+
+### Session integration sequence
+
+Use one production construction to prove a local Start-to-reopen workflow, then supply the real Windows and speech adapters at the existing integration gate. Each row is independently reviewable. [Architecture decision and tradeoffs](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
+
+| Block | Deliverable | First check |
+| --- | --- | --- |
+| [SC-010M](tasks/SC-010.md#sc-010m) | Durable Start and source registration on the existing encrypted writer | Create two sources and a later epoch through the production operation, retry and reopen. |
+| [SC-010N](tasks/SC-010.md#sc-010n) | Atomic End and one pending job pinned to its evidence | An incomplete End retried after settlement still has the same outcome and one job. |
+| [SC-011E](tasks/SC-011.md#sc-011e) | Bounded display feed and catch-up from a commit cursor | Hold a subscriber, commit an amendment and gap, then reattach and catch up in order. |
+| [SC-010O](tasks/SC-010.md#sc-010o) | One meeting scope owned by Desktop | Inject two synthetic sources and speech, start and end through the application, then reopen the encrypted result. |
+| [SC-015J](tasks/SC-015.md#sc-015j) | Request-scoped admission for generation-provider attempts | Revoke during credential lookup or retry and check the in-process HTTP handler for later submissions. |
+
+SC-010A makes the local construction serve normal Desktop with real adapters after G0. SC-011B hosts the dashboard. SC-012A/B exercise interrupted and incomplete sessions. SC-024A claims and retries the job created at End. SC-014B/C own local evidence selection and freezing. SC-016 issues and revokes send authority, and SC-018A connects the user's settings. Hardware, receiving-client, clean-machine and live-provider evidence still run at their existing blocks.
 
 ## Phase gates
 
@@ -95,7 +109,7 @@ The JSON gate records carry the live state. G1 through G4 also require the prece
 | [SC-008](#sc-008) | 1 | Persist transcript revisions and finalized segments | [SC-008A through SC-008D](tasks/SC-008.md) |
 | [SC-009](#sc-009) | 1 | Add the Deepgram streaming adapter | [SC-009A through SC-009G](tasks/SC-009.md) |
 | [SC-010](#sc-010) | 1 | Connect capture to durable live transcription | [Work blocks](tasks/SC-010.md) |
-| [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [SC-011A through SC-011D](tasks/SC-011.md) |
+| [SC-011](#sc-011) | 1 | Build diagnostics and the minimal transcript dashboard | [Work blocks](tasks/SC-011.md) |
 | [SC-012](#sc-012) | 1 | Recover interrupted sessions and incomplete endings | [SC-012A to SC-012C](tasks/SC-012.md) |
 | [SC-013](#sc-013) | 1 | Validate a two-hour transcription session | [SC-013A to SC-013B](tasks/SC-013.md) |
 | [SC-014](#sc-014) | 2 | Build versioned profiles and bounded context snapshots | [Work blocks](tasks/SC-014.md) |
@@ -564,13 +578,15 @@ The standalone [SC-016A local projection](tasks/SC-016A.md), [SC-016B stream pum
 
 **Coordinate cancellation and request priority**
 
-Phase: 2. Dependencies: SC-007, SC-014, SC-015. Required gates: none beyond task dependencies.
+Phase: 2. Dependencies include SC-007, SC-010O, SC-014, SC-015 and the SC-016A through E prerequisites above.
 
 Scope:
 
 - Implement a single foreground request slot with manual priority.
 - Cancel/supersede previous requests and reject output with obsolete session, context epoch or request ID.
 - Persist completed/cancelled/failed artifact status separately from rendered deltas.
+- Integrate SC-015J with the SC-010O meeting scope. Resolve each request's pinned profile through the same foreground pump. Apply the shared transmission limits and revocation at every count and send. Return typed outcomes for SC-018A to display.
+- Bound cumulative billable work using the pinned model limits and output reservations, including ambiguous retries. Report unknown usage explicitly.
 
 Acceptance:
 
@@ -581,6 +597,7 @@ Acceptance:
 Verification and evidence:
 
 - Race tests interleave start, clear, cancellation, completion and out-of-order deltas across two sessions. Include short deltas and verify internal fence checks avoid copying the growing answer while holding the lifecycle lock.
+- If reusing the last formatted count, prove request identity and full count-relevant payload equality, including configuration and budgets. Exercise the existing exact-count fallback when any input changes.
 - Check the session, context and request fence at the serialized publication boundary. A prior `IsCurrent` check followed by an unsynchronized UI update is insufficient.
 
 Expected owned areas: `src/Sidecue.Application/Assistance/`, `tests/Sidecue.Application.Tests/Assistance/`.

@@ -4,6 +4,8 @@ SC-001B defines the interfaces in `Sidecue.Application.Abstractions` and their i
 
 [SC-001C replay](REPLAY.md) supplies deterministic test-only implementations and executable reference observations for these boundaries.
 
+For planned production composition and current task ownership, use [ADR-044](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries). The descriptions below record what individual component blocks exercised.
+
 ## Mapping to the specification
 
 | Conceptual contract in CONTRACTS.md | Compiled API and boundary |
