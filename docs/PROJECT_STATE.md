@@ -1,12 +1,12 @@
 # Current project context
 
-Updated December 8, 2026. The [backlog](../tasks/backlog.json) owns current task and gate status. The [midpoint review](evidence/planning/2026-12-06-midpoint-review.md) records what works, five reproduced defects and the checks behind them.
+Updated December 9, 2026. The [backlog](../tasks/backlog.json) owns current task and gate status. The [midpoint review](evidence/planning/2026-12-06-midpoint-review.md) records what works, five reproduced defects and the checks behind them.
 
 ## Next block on this PC
 
-**SC-010L · Release active transcript capacity after a speech retraction.** A withdrawn partial currently holds an active projection slot. Use a capacity-one fixture to verify that a new segment can use the released slot and stale speech stays retracted. See the [task card](tasks/SC-010.md#sc-010l) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-010M · Register a session and its source epochs in the encrypted store.** Use the existing writer and a disposable database to exercise Start, registration of the two sources and a later epoch, and reopen with a committed final. Check identical retries and conflicting identities. See the [task card](tasks/SC-010.md#sc-010m) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-010K requires a store snapshot for a registered session before opening capture or retrying retained writes. A registered empty session can start. Missing sessions leave retained text unsaved. The local encrypted-store and synthetic lifecycle checks passed. SC-010M owns production registration. [Evidence](evidence/SC-010K/2026-12-08.md)
+SC-010L releases active capacity when a partial is withdrawn and retains a bounded record of the retracted revision to block stale replays. The application and replay suites passed 276 and 19 tests, respectively. The checked behavior used synthetic sources. [Evidence](evidence/SC-010L/2026-12-09.md)
 
 Other midpoint corrections cover blocking credential lookup (SC-015I) and cancellation callbacks delaying shutdown (SC-016E). Both have local fixtures.
 

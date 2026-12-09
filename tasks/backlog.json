@@ -3460,7 +3460,7 @@
       "id": "SC-010L",
       "phase": 1,
       "title": "Release active transcript capacity after a speech retraction",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3504,7 +3504,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/SC-010L/2026-12-09.md"
       ],
       "blockers": [],
       "owner": null

@@ -248,6 +248,93 @@ public sealed class TranscriptPipelineTests
         Assert.Contains(store.Lookups, item => item.Source == microphone && item.Segment == secondSegment);
     }
 
+    [Fact]
+    public async Task RetractedSegmentsFreeCapacityAndFenceOnlyTheirOlderRevisions()
+    {
+        var microphone = Source(1);
+        var playback = Source(2);
+        var transcriber = new ScriptedTranscriber(microphone, playback);
+        var store = new ControlledStore();
+        store.AllowWrites.TrySetResult();
+        var updates = Channel.CreateUnbounded<TranscriptPipelineUpdate>();
+        var pipeline = new TranscriptPipeline(store, transcriber, capacity: 2, projectionCapacity: 1);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task run = pipeline.RunAsync(
+            [new(new SyntheticCapture(microphone), Request(microphone)), new(new SyntheticCapture(playback), Request(playback))],
+            (update, _) => { Assert.True(updates.Writer.TryWrite(update)); return ValueTask.CompletedTask; }, timeout.Token);
+
+        var first = Partial(microphone, 1, "First partial");
+        var retractFirst = new PartialSegmentRetraction(Header(microphone, 2), Segment, new SegmentRevision(2));
+        await SendAndObserveAsync(first, TranscriptPipelineUpdateKind.Partial);
+        await SendAndObserveAsync(retractFirst, TranscriptPipelineUpdateKind.Retraction);
+
+        var secondSegment = new SegmentId(new Guid("44444444-4444-4444-4444-444444444444"));
+        var second = new PartialSegment(Header(microphone, 3), secondSegment, new SegmentRevision(1), Interval, "Second partial");
+        var unseenSegment = new SegmentId(new Guid("55555555-5555-5555-5555-555555555555"));
+        var retractUnseen = new PartialSegmentRetraction(Header(microphone, 4), unseenSegment, new SegmentRevision(2));
+        var staleUnseen = new PartialSegment(Header(microphone, 5), unseenSegment, new SegmentRevision(2),
+            Interval, "Unseen partial at the withdrawn revision");
+        var retractSecond = new PartialSegmentRetraction(Header(microphone, 6), secondSegment, new SegmentRevision(2));
+        await SendAndObserveAsync(second, TranscriptPipelineUpdateKind.Partial);
+        await transcriber.SendAsync(microphone, first);
+        await transcriber.SendAsync(microphone, retractFirst);
+        await transcriber.SendAsync(microphone, retractUnseen);
+        await transcriber.SendAsync(microphone, staleUnseen);
+        await SendAndObserveAsync(retractSecond, TranscriptPipelineUpdateKind.Retraction);
+
+        var otherSource = Partial(playback, 1, "Same segment identity on playback");
+        var retractPlayback = new PartialSegmentRetraction(Header(playback, 2), Segment, new SegmentRevision(1));
+        await SendAndObserveAsync(otherSource, TranscriptPipelineUpdateKind.Partial);
+        await SendAndObserveAsync(retractPlayback, TranscriptPipelineUpdateKind.Retraction);
+
+        var newer = new PartialSegment(Header(microphone, 7), Segment, new SegmentRevision(3), Interval, "Newer partial");
+        await SendAndObserveAsync(newer, TranscriptPipelineUpdateKind.Partial);
+        await transcriber.SendAsync(microphone, retractFirst);
+        var final = new FinalSegment(Header(microphone, 8), Segment, new SegmentRevision(4),
+            [Interval], TimingCertainty.Exact, "Synthetic final after retraction");
+        await SendAndObserveAsync(final, TranscriptPipelineUpdateKind.Pending);
+        Assert.Equal(TranscriptPipelineUpdateKind.Committed, (await ReadAsync(updates.Reader, timeout.Token)).Kind);
+
+        transcriber.Complete();
+        await run.WaitAsync(timeout.Token);
+        Assert.False(updates.Reader.TryRead(out _));
+        Assert.Same(final, Assert.Single(store.Committed).Event);
+
+        async Task SendAndObserveAsync(TranscriptEvent item, TranscriptPipelineUpdateKind expected)
+        {
+            await transcriber.SendAsync(item.Header.Source, item);
+            var update = await ReadAsync(updates.Reader, timeout.Token);
+            Assert.Equal(expected, update.Kind);
+            Assert.Same(item, update.Event);
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentActivePartialsStillRespectProjectionCapacity()
+    {
+        var microphone = Source(1);
+        var playback = Source(2);
+        var transcriber = new ScriptedTranscriber(microphone, playback);
+        var store = new ControlledStore();
+        var updates = Channel.CreateUnbounded<TranscriptPipelineUpdate>();
+        var pipeline = new TranscriptPipeline(store, transcriber, capacity: 2, projectionCapacity: 1);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        Task run = pipeline.RunAsync(
+            [new(new SyntheticCapture(microphone), Request(microphone)), new(new SyntheticCapture(playback), Request(playback))],
+            (update, _) => { Assert.True(updates.Writer.TryWrite(update)); return ValueTask.CompletedTask; }, timeout.Token);
+
+        var first = Partial(microphone, 1, "First active partial");
+        await transcriber.SendAsync(microphone, first);
+        Assert.Same(first, (await ReadAsync(updates.Reader, timeout.Token)).Event);
+        await transcriber.SendAsync(playback, Partial(playback, 1, "Second active partial"));
+        transcriber.Complete();
+
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => run.WaitAsync(timeout.Token));
+        Assert.Equal("The transcript projection limit was reached.", error.Message);
+        Assert.False(updates.Reader.TryRead(out _));
+        Assert.Empty(store.Committed);
+    }
+
     [Theory]
     [InlineData(true, false)]
     [InlineData(false, true)]

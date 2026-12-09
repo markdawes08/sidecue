@@ -39,6 +39,9 @@ public sealed record TranscriptPipelineUpdate(
 /// </remarks>
 public sealed class TranscriptPipeline
 {
+    // Two sources, up to six connections each, and 4,096 segments per connection
+    // under the current Deepgram limits. Retain identities and revisions without text.
+    private const int MaximumRetainedRetractions = 49_152;
     private readonly ISessionStore store;
     private readonly IStreamingTranscriber transcriber;
     private readonly int projectionCapacity;
@@ -133,6 +136,7 @@ public sealed class TranscriptPipeline
         var producers = sources.Select(ProduceAsync).ToArray();
         var completion = CompleteAsync();
         var projections = new Dictionary<(SourceIdentity Source, SegmentId Segment), TranscriptSegmentProjection>();
+        var retractions = new Dictionary<(SourceIdentity Source, SegmentId Segment), SegmentRevision>();
         ExceptionDispatchInfo? failure = null;
         try
         {
@@ -143,7 +147,8 @@ public sealed class TranscriptPipeline
                 try
                 {
                     if (accept is null || accept(item))
-                        await ProcessAsync(item, projections, publish, accept, beginWrite, writeConfirmed, discardPending, stop.Token).ConfigureAwait(false);
+                        await ProcessAsync(item, projections, retractions, publish, accept, beginWrite, writeConfirmed, discardPending, stop.Token)
+                            .ConfigureAwait(false);
                     else if (IsDurable(item)) discardPending?.Invoke(item);
                 }
                 finally { serialization?.Release(); }
@@ -276,6 +281,7 @@ public sealed class TranscriptPipeline
 
     private async Task ProcessAsync(TranscriptEvent item,
         Dictionary<(SourceIdentity Source, SegmentId Segment), TranscriptSegmentProjection> projections,
+        Dictionary<(SourceIdentity Source, SegmentId Segment), SegmentRevision> retractions,
         Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish,
         Func<TranscriptEvent, bool>? accept, Func<TranscriptEvent, bool>? beginWrite,
         Action? writeConfirmed, Action<TranscriptEvent>? discardPending, CancellationToken ct)
@@ -283,22 +289,52 @@ public sealed class TranscriptPipeline
         switch (item)
         {
             case PartialSegment partial:
-                var partialProjection = await GetProjectionAsync(partial.Header.Source, partial.SegmentId).ConfigureAwait(false);
-                if (partialProjection is not null && partialProjection.TryApplyPartial(partial))
+            {
+                var key = (partial.Header.Source, partial.SegmentId);
+                if (retractions.TryGetValue(key, out var retracted) && partial.Revision.Value <= retracted.Value)
+                    break;
+                if (!projections.TryGetValue(key, out var projection))
+                {
+                    if (await IsFinalizedAsync(key).ConfigureAwait(false)) break;
+                    if (projections.Count >= projectionCapacity)
+                        throw new InvalidOperationException("The transcript projection limit was reached.");
+                    projection = new TranscriptSegmentProjection(key.Source, key.SegmentId);
+                    projections.Add(key, projection);
+                    // The new active revision is higher than the remembered retraction.
+                    retractions.Remove(key);
+                }
+                if (projection.TryApplyPartial(partial))
                 {
                     await publish(new(TranscriptPipelineUpdateKind.Partial, partial), ct).ConfigureAwait(false);
                 }
                 break;
+            }
             case PartialSegmentRetraction retraction:
-                var projection = await GetProjectionAsync(retraction.Header.Source, retraction.SegmentId).ConfigureAwait(false);
-                if (projection is null) { break; }
-                var before = projection.Partial;
-                projection.ObserveRetraction(retraction);
-                if (before is not null && projection.Partial is null)
+            {
+                var key = (retraction.Header.Source, retraction.SegmentId);
+                if (projections.TryGetValue(key, out var projection))
+                {
+                    projection.ObserveRetraction(retraction);
+                    if (projection.Partial is not null) break;
+                }
+                else if (retractions.TryGetValue(key, out var previous))
+                {
+                    if (retraction.Revision.Value <= previous.Value) break;
+                }
+                else if (await IsFinalizedAsync(key).ConfigureAwait(false))
+                {
+                    break;
+                }
+
+                if (retractions.Count >= MaximumRetainedRetractions && !retractions.ContainsKey(key))
+                    throw new InvalidOperationException("The transcript retraction history limit was reached.");
+                retractions[key] = retraction.Revision;
+                if (projections.Remove(key))
                 {
                     await publish(new(TranscriptPipelineUpdateKind.Retraction, retraction), ct).ConfigureAwait(false);
                 }
                 break;
+            }
             case FinalSegment or FinalAmendment or TranscriptGap:
                 var write = new TranscriptWrite(ContractVersion.Current, item);
                 await publish(new(TranscriptPipelineUpdateKind.Pending, item), ct).ConfigureAwait(false);
@@ -313,11 +349,11 @@ public sealed class TranscriptPipeline
                 if (accept is not null && !accept(item)) return;
                 if (item is FinalSegment final)
                 {
-                    projections.Remove((final.Header.Source, final.SegmentId));
+                    RetireCommittedSegment(final.Header.Source, final.SegmentId);
                 }
                 else if (item is FinalAmendment amendment)
                 {
-                    projections.Remove((amendment.Header.Source, amendment.SegmentId));
+                    RetireCommittedSegment(amendment.Header.Source, amendment.SegmentId);
                 }
                 var kind = receipt.Disposition == TranscriptCommitDisposition.Applied
                     ? TranscriptPipelineUpdateKind.Committed : TranscriptPipelineUpdateKind.AlreadyCommitted;
@@ -333,30 +369,22 @@ public sealed class TranscriptPipeline
                 throw new InvalidOperationException("The transcriber returned an unsupported event.");
         }
 
-        async Task<TranscriptSegmentProjection?> GetProjectionAsync(SourceIdentity source, SegmentId segment)
+        void RetireCommittedSegment(SourceIdentity source, SegmentId segment)
         {
             var key = (source, segment);
-            if (!projections.TryGetValue(key, out var result))
-            {
-                // The scoped store lookup remains authoritative after a projection is retired,
-                // including across pipeline restarts. The serialized writer owns session writes.
-                var lookup = await store.LookupFinalizedSegmentAsync(source, segment, ct).ConfigureAwait(false);
-                if (lookup is null || lookup.Source != source || lookup.SegmentId != segment)
-                {
-                    throw new InvalidOperationException("The transcript store returned a lookup for a different segment.");
-                }
-                if (lookup.IsFinalized)
-                {
-                    return null;
-                }
-                if (projections.Count >= projectionCapacity)
-                {
-                    throw new InvalidOperationException("The transcript projection limit was reached.");
-                }
-                result = new TranscriptSegmentProjection(source, segment);
-                projections.Add(key, result);
-            }
-            return result;
+            projections.Remove(key);
+            retractions.Remove(key);
+        }
+
+        async Task<bool> IsFinalizedAsync((SourceIdentity Source, SegmentId Segment) key)
+        {
+            // The scoped store lookup remains authoritative after a projection is retired,
+            // including across pipeline restarts. The serialized writer owns session writes.
+            var lookup = await store.LookupFinalizedSegmentAsync(key.Source, key.Segment, ct).ConfigureAwait(false);
+            if (lookup is null || lookup.Source != key.Source || lookup.SegmentId != key.Segment)
+                throw new InvalidOperationException("The transcript store returned a lookup for a different segment.");
+            if (lookup.IsFinalized) retractions.Remove(key);
+            return lookup.IsFinalized;
         }
     }
 
