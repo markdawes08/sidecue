@@ -69,6 +69,10 @@ A request records its exact committed transcript version. Retrieval and summarie
 
 Schema migration 4 adds immutable assistance profile versions and the selected profile identity. A save appends a version with pinned live and detailed model settings and budgets. The selected profile resolves to its latest version, and an earlier request or artifact can resolve its exact `ProfileVersionId`. An equivalent save retry returns the original version. Conflicting reuse of a version ID fails. Profile operations share the encrypted store's bounded writer with transcript operations. Development builds that only support schema 3 reject schema 4 by migration history.
 
+Schema migration 5 adds the initial session registration. The serialized writer commits the session, starting timeline and pinned language, profile version and speech configuration reference in one transaction. The registration records the initial timeline separately from the mutable Clear boundary. Existing histories keep their original rows. They can still be read, and a registration read returns null for a legacy session without these settings. An equivalent Start retry returns successfully without updating transcript progress. For an ambiguous result, wait for settlement and read the exact registration before retrying.
+
+The writer also registers each logical source's epoch and timeline position before its first transcript event. A new epoch advances for that source and uses its original source kind. An exact retry leaves the existing stream intact. The journal's foreign key to the stream and timeline prevents a transcript write for an unregistered identity.
+
 Use prepared statements for values. Do not construct SQL from filenames, model output, or user text. Escape/validate FTS query syntax separately from SQL parameterization. Avoid long transactions during provider calls, document parsing, or user interaction.
 
 ## Session and processing state

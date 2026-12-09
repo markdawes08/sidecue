@@ -3514,7 +3514,7 @@
       "id": "SC-010M",
       "phase": 1,
       "title": "Register a session and its source epochs in the encrypted store",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3557,7 +3557,8 @@
         "validation": []
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-08-architecture.md"
+        "docs/evidence/planning/2026-12-08-architecture.md",
+        "docs/evidence/SC-010M/2026-12-09.md"
       ],
       "blockers": [],
       "owner": null

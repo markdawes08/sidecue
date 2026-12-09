@@ -2,13 +2,15 @@ using System.Threading.Channels;
 using Microsoft.Data.Sqlite;
 using Sidecue.Application.Abstractions;
 using Sidecue.Application.Context;
+using Sidecue.Application.Sessions;
 using Sidecue.Core.Contracts;
 using Sidecue.Infrastructure.Profiles;
 
 namespace Sidecue.Infrastructure.Persistence;
 
 /// <summary>Serializes durable transcript and profile operations on a bounded background worker.</summary>
-public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, ITranscriptPageReader, ITranscriptSnapshotReader, IAssistanceProfileStore, IAsyncDisposable
+public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, ITranscriptPageReader, ITranscriptSnapshotReader,
+    IAssistanceProfileStore, ISessionRegistrationStore, IAsyncDisposable
 {
     private const int PendingCapacity = 32;
     private readonly Channel<WorkItem> queue = Channel.CreateBounded<WorkItem>(
@@ -47,6 +49,25 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
     {
         ArgumentNullException.ThrowIfNull(write);
         return Enqueue(connection => TranscriptJournal.Commit(connection, write, ct), ct);
+    }
+
+    public Task RegisterSessionAsync(SessionRegistration registration, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        return Enqueue(connection => SessionRegistrationJournal.RegisterSession(connection, registration, ct), ct);
+    }
+
+    public Task RegisterStreamAsync(AudioStreamRegistration registration, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(registration);
+        return Enqueue(connection => SessionRegistrationJournal.RegisterStream(connection, registration, ct), ct);
+    }
+
+    public Task<SessionRegistration?> ReadSessionRegistrationAsync(SessionId session, CancellationToken ct)
+    {
+        if (session.Value == Guid.Empty)
+            throw new ArgumentException("A session identity is required.", nameof(session));
+        return Enqueue(connection => SessionRegistrationJournal.Read(connection, session, ct), ct);
     }
 
     public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct)

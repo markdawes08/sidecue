@@ -15,6 +15,7 @@ For planned production composition and current task ownership, use [ADR-044](DEC
 | Streaming transcriber | [DeepgramStreamingTranscriber](../src/Sidecue.Infrastructure/Transcription/DeepgramStreamingTranscriber.cs) implements `IStreamingTranscriber.TranscribeAsync` with one socket per source enumeration. |
 | Context assembler and assistance | [IContextAssembler, IAssistanceProvider](../src/Sidecue.Application/Abstractions/AssistanceServices.cs) retain Build/Generate signatures for the transcript-only snapshot below. |
 | Session store | [ISessionStore](../src/Sidecue.Application/Abstractions/ISessionStore.cs) exposes transcript commit, full-session read and a scoped finalized-segment lookup. End/summary enqueue and assistance artifact writes arrive with lifecycle/persistence work. |
+| Session registration | [ISessionRegistrationStore](../src/Sidecue.Application/Sessions/ISessionRegistrationStore.cs) atomically records Start with the clock and pinned settings, registers source epochs, and reads the exact initial registration after settlement. |
 | Knowledge, embeddings, screenshots and background jobs | Deferred to their feature tasks. There are no placeholder implementations or untyped extension fields. |
 
 The broader signatures in [CONTRACTS.md](CONTRACTS.md) remain the target specification. Extending this subset must update the mapping and focused tests; do not silently treat an omitted feature as supported.

@@ -4,15 +4,15 @@ Updated December 9, 2026. The [backlog](../tasks/backlog.json) owns current task
 
 ## Next block on this PC
 
-**SC-010M · Register a session and its source epochs in the encrypted store.** Use the existing writer and a disposable database to exercise Start, registration of the two sources and a later epoch, and reopen with a committed final. Check identical retries and conflicting identities. See the [task card](tasks/SC-010.md#sc-010m) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-010N · Finalize a session and enqueue its summary in one transaction.** Use a session created through SC-010M, then verify that End preserves the exact transcript version, completeness and one pinned summary job through retry and reopen. Check the recovery fence and ambiguous acknowledgement. See the [task card](tasks/SC-010.md#sc-010n) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-010L releases active capacity when a partial is withdrawn and retains a bounded record of the retracted revision to block stale replays. The application and replay suites passed 276 and 19 tests, respectively. The checked behavior used synthetic sources. [Evidence](evidence/SC-010L/2026-12-09.md)
+SC-010M records a session's initial clock and pinned settings and registers source epochs through the encrypted writer. Reopen, exact retry, conflict and delayed Start acknowledgement passed in local tests. The locked Release build and 73 selected tests passed. [Evidence](evidence/SC-010M/2026-12-09.md)
 
 Other midpoint corrections cover blocking credential lookup (SC-015I) and cancellation callbacks delaying shutdown (SC-016E). Both have local fixtures.
 
 ## Architecture handoff
 
-The [architecture assessment and decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) puts Start, source registration and atomic End on the existing encrypted writer. SC-010M/N implement those operations. SC-011E lets the display fall behind and catch up without delaying storage. SC-010O joins them in a Desktop-owned session exercised with synthetic capture and speech. SC-010A later supplies the real adapters. SC-015J gives every outbound count, generation and retry the same request authorization and budget. These are planned changes. [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
+The architecture places Start, source registration and atomic End on the encrypted writer. SC-011E will let the display catch up without delaying storage. SC-010O will join these operations in a Desktop-owned session with synthetic capture and speech, and SC-010A will supply the real adapters. SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
 
 ## Current product boundary
 

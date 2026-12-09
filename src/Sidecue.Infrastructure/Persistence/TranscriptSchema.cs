@@ -187,6 +187,16 @@ internal static class TranscriptSchema
             id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
             profile_id BLOB NOT NULL REFERENCES assistance_profiles (id)
         ) STRICT;
+        """,
+        """
+        CREATE TABLE session_registrations (
+            session_id BLOB NOT NULL PRIMARY KEY,
+            timeline_epoch_id BLOB NOT NULL,
+            origin_offset INTEGER NOT NULL CHECK (origin_offset >= 0),
+            speech_provider_id TEXT NOT NULL,
+            speech_configuration_version TEXT NOT NULL,
+            FOREIGN KEY (session_id, timeline_epoch_id) REFERENCES timeline_epochs (session_id, id)
+        ) STRICT;
         """
     ];
 
