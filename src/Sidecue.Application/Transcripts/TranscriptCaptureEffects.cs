@@ -32,6 +32,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
     private readonly TimeSpan writeTimeout;
     private readonly SemaphoreSlim reconciliation = new(1, 1);
     private readonly Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish;
+    private readonly TranscriptPresentationFeed? presentation;
     private readonly int queueCapacity;
     private readonly int projectionCapacity;
     private readonly TimeProvider timeProvider;
@@ -71,6 +72,23 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         this.queueCapacity = queueCapacity;
         this.projectionCapacity = projectionCapacity;
         this.timeProvider = timeProvider ?? TimeProvider.System;
+    }
+
+    public TranscriptCaptureEffects(SessionId session, ISessionLifecycleEffects inner, ITranscriptCaptureFactory factory,
+        ISessionStore store, TranscriptPresentationFeed presentation,
+        int queueCapacity, int projectionCapacity, TimeProvider? timeProvider = null,
+        int recoveryMaximumBytes = 1_048_576, int recoveryMaximumItems = 256,
+        int recoveryReserveBytes = 262_144, int recoveryReserveItems = 64,
+        TimeSpan? writeTimeout = null)
+        : this(session, inner, factory, store, static (_, _) => ValueTask.CompletedTask,
+            queueCapacity, projectionCapacity, timeProvider, recoveryMaximumBytes, recoveryMaximumItems,
+            recoveryReserveBytes, recoveryReserveItems, writeTimeout)
+    {
+        ArgumentNullException.ThrowIfNull(presentation);
+        if (presentation.SessionId != session)
+            throw new ArgumentException("The presentation feed belongs to another session.", nameof(presentation));
+        presentation.BindRecovery(recovery);
+        this.presentation = presentation;
     }
 
     /// <summary>Current in-memory status and retained records, which are labelled unsaved during recovery.</summary>
@@ -116,8 +134,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
                 CommitReceipt receipt;
                 try { receipt = await operation.WaitAsync(writeTimeout, cancellationToken).ConfigureAwait(false); }
                 finally { if (!operation.IsCompleted) _ = ObserveAsync(operation); }
-                ValidateReceipt(item, receipt);
-                recovery.Confirm(item, receipt);
+                ConfirmReceipt(item, receipt);
             }
             if (unconfirmedSource)
                 throw new InvalidOperationException("Some retained transcript evidence lacks confirmed audio within its cutoff.");
@@ -181,7 +198,8 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
                         throw new InvalidOperationException("A resumed source must use a new epoch.");
                 foreach (var source in sources) lastEpochs[source.SourceId] = source.StreamEpoch;
                 gate.BindSources(sources);
-                var run = new Run(gate, batch, new TranscriptPipeline(recoveryStore, batch.Transcriber, queueCapacity, projectionCapacity), publish, serialization, this);
+                var pipeline = new TranscriptPipeline(recoveryStore, batch.Transcriber, queueCapacity, projectionCapacity, presentation);
+                var run = new Run(gate, batch, pipeline, publish, serialization, this);
                 runs.Add(run);
                 Volatile.Write(ref publishedRuns, runs.ToArray());
                 if (Volatile.Read(ref recoveryFenced) != 0) gate.Seal(recovery: true);
@@ -282,6 +300,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
             throw new InvalidOperationException("The session has no durable record.");
         if (snapshot.SessionId != ownedSession)
             throw new InvalidOperationException("The transcript store returned a snapshot for another session.");
+        presentation?.Initialize(snapshot);
         recovery.ObserveSnapshot(snapshot);
     }
 
@@ -345,10 +364,14 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         NotifyRecovery();
     }
 
-    private static void ValidateReceipt(TranscriptEvent item, CommitReceipt receipt)
+    private void ConfirmReceipt(TranscriptEvent item, CommitReceipt receipt)
     {
         if (receipt.Source != item.Header.Source || receipt.EventId != item.Header.EventId)
             throw new InvalidOperationException("The transcript store returned a receipt for a different event.");
+        // A post-write capture fence may suppress legacy publication. The receipt
+        // still belongs in presentation progress and can clear the unsaved entry.
+        presentation?.Confirm(item, receipt);
+        recovery.Confirm(item, receipt);
     }
 
     private sealed class RecoveryStore(TranscriptCaptureEffects owner, ISessionStore innerStore) : ISessionStore
@@ -361,8 +384,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
                 operation = innerStore.CommitTranscriptAsync(write, ct);
                 Volatile.Write(ref owner.pendingCommit, operation);
                 var receipt = await operation.WaitAsync(owner.writeTimeout, ct).ConfigureAwait(false);
-                ValidateReceipt(write.Event, receipt);
-                owner.recovery.Confirm(write.Event, receipt);
+                owner.ConfirmReceipt(write.Event, receipt);
                 return receipt;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }

@@ -3979,7 +3979,7 @@
       "id": "SC-011E",
       "phase": 1,
       "title": "Let the transcript display catch up without holding the writer",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-011",
       "depends_on": [
@@ -4023,7 +4023,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-08-architecture.md"
+        "docs/evidence/planning/2026-12-08-architecture.md",
+        "docs/evidence/SC-011E/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null

@@ -4,15 +4,13 @@ Updated December 11, 2026. The [backlog](../tasks/backlog.json) owns current tas
 
 ## Next block on this PC
 
-**SC-011E · Let the transcript display catch up without holding the writer.** Add a bounded presentation feed and verify ordered journal catch-up after a synthetic subscriber detaches and returns. See the [task card](tasks/SC-011.md#sc-011e) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-015I · Bound provider waits when a dependency blocks before returning a task.** Exercise credential lookup and stream operations with synthetic latches and an in-process handler. See the [task card](tasks/SC-015.md#sc-015i) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-010N saves the terminal state, transcript cutoff, completeness and one pinned summary job in a single encrypted transaction. Exact retry after reopen, rollback, recovery fencing and delayed acknowledgement passed on the local store. The locked Release build and 78 selected tests passed. [Evidence](evidence/SC-010N/2026-12-11.md)
-
-Other midpoint corrections cover blocking credential lookup (SC-015I) and cancellation callbacks delaying shutdown (SC-016E). Both have local fixtures.
+SC-011E gives capture effects a bounded presentation feed and lets displays resume from their applied cursor. The synthetic two-source run verified continued writes during a stalled subscriber, ordered replay after detachment and a failed page read, and retained recovery state. The locked Release build, 55 pipeline tests and 2 legacy dashboard tests passed. [Evidence](evidence/SC-011E/2026-12-11.md)
 
 ## Architecture handoff
 
-Start, source registration and atomic End are implemented on the encrypted writer. SC-010O will join these operations in a Desktop-owned session with synthetic capture and speech, and SC-010A will supply the real adapters. SC-024A owns summary job execution. SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
+Start, source registration and atomic End are implemented on the encrypted writer. After SC-016E completes the shutdown correction, SC-010O can compose those operations and the presentation feed in a Desktop-owned session with synthetic capture and speech. SC-010A supplies the real adapters. SC-024A owns summary job execution, and SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
 
 ## Current product boundary
 

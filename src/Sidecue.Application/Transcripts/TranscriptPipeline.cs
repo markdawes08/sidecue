@@ -33,7 +33,7 @@ public sealed record TranscriptPipelineUpdate(
 /// <remarks>
 /// The pipeline owns the supplied capture runs once RunAsync starts. Its bounded queue
 /// applies backpressure to transcription rather than dropping finalized events or gaps.
-/// The update callback is serialized and must not block a capture callback or dispatcher.
+/// The legacy update callback is awaited. The presentation feed only receives bounded in-memory updates.
 /// Any error ends the run and is returned to the caller; an ambiguous store failure does
 /// not produce a committed update. Lifecycle fencing and recovery are separate work.
 /// </remarks>
@@ -47,12 +47,19 @@ public sealed class TranscriptPipeline
     private readonly int projectionCapacity;
     private readonly int maximumEventBytes;
     private readonly Channel<TranscriptEvent> events;
+    private readonly TranscriptPresentationFeed? presentation;
     private long backpressureCount;
     private int started;
     private int terminalSpeechFailure;
 
     public TranscriptPipeline(ISessionStore store, IStreamingTranscriber transcriber, int capacity, int projectionCapacity,
         int maximumEventBytes = 262_144)
+        : this(store, transcriber, capacity, projectionCapacity, null, maximumEventBytes)
+    {
+    }
+
+    internal TranscriptPipeline(ISessionStore store, IStreamingTranscriber transcriber, int capacity, int projectionCapacity,
+        TranscriptPresentationFeed? presentation, int maximumEventBytes = 262_144)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(transcriber);
@@ -63,6 +70,7 @@ public sealed class TranscriptPipeline
         this.transcriber = transcriber;
         this.projectionCapacity = projectionCapacity;
         this.maximumEventBytes = maximumEventBytes;
+        this.presentation = presentation;
         Capacity = capacity;
         events = Channel.CreateBounded<TranscriptEvent>(new BoundedChannelOptions(capacity)
         {
@@ -305,6 +313,7 @@ public sealed class TranscriptPipeline
                 }
                 if (projection.TryApplyPartial(partial))
                 {
+                    presentation?.Observe(partial);
                     await publish(new(TranscriptPipelineUpdateKind.Partial, partial), ct).ConfigureAwait(false);
                 }
                 break;
@@ -329,6 +338,7 @@ public sealed class TranscriptPipeline
                 if (retractions.Count >= MaximumRetainedRetractions && !retractions.ContainsKey(key))
                     throw new InvalidOperationException("The transcript retraction history limit was reached.");
                 retractions[key] = retraction.Revision;
+                presentation?.Observe(retraction);
                 if (projections.Remove(key))
                 {
                     await publish(new(TranscriptPipelineUpdateKind.Retraction, retraction), ct).ConfigureAwait(false);
@@ -359,8 +369,9 @@ public sealed class TranscriptPipeline
                     ? TranscriptPipelineUpdateKind.Committed : TranscriptPipelineUpdateKind.AlreadyCommitted;
                 await publish(new(kind, item, receipt), ct).ConfigureAwait(false);
                 break;
-            case StreamStatus:
-                await publish(new(TranscriptPipelineUpdateKind.Status, item), ct).ConfigureAwait(false);
+            case StreamStatus status:
+                presentation?.Observe(status);
+                await publish(new(TranscriptPipelineUpdateKind.Status, status), ct).ConfigureAwait(false);
                 break;
             case UtteranceBoundary:
                 await publish(new(TranscriptPipelineUpdateKind.Boundary, item), ct).ConfigureAwait(false);
