@@ -1,18 +1,18 @@
 # Current project context
 
-Updated December 9, 2026. The [backlog](../tasks/backlog.json) owns current task and gate status. The [midpoint review](evidence/planning/2026-12-06-midpoint-review.md) records what works, five reproduced defects and the checks behind them.
+Updated December 11, 2026. The [backlog](../tasks/backlog.json) owns current task and gate status. The [midpoint review](evidence/planning/2026-12-06-midpoint-review.md) records what works, five reproduced defects and the checks behind them.
 
 ## Next block on this PC
 
-**SC-010N · Finalize a session and enqueue its summary in one transaction.** Use a session created through SC-010M, then verify that End preserves the exact transcript version, completeness and one pinned summary job through retry and reopen. Check the recovery fence and ambiguous acknowledgement. See the [task card](tasks/SC-010.md#sc-010n) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-011E · Let the transcript display catch up without holding the writer.** Add a bounded presentation feed and verify ordered journal catch-up after a synthetic subscriber detaches and returns. See the [task card](tasks/SC-011.md#sc-011e) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-010M records a session's initial clock and pinned settings and registers source epochs through the encrypted writer. Reopen, exact retry, conflict and delayed Start acknowledgement passed in local tests. The locked Release build and 73 selected tests passed. [Evidence](evidence/SC-010M/2026-12-09.md)
+SC-010N saves the terminal state, transcript cutoff, completeness and one pinned summary job in a single encrypted transaction. Exact retry after reopen, rollback, recovery fencing and delayed acknowledgement passed on the local store. The locked Release build and 78 selected tests passed. [Evidence](evidence/SC-010N/2026-12-11.md)
 
 Other midpoint corrections cover blocking credential lookup (SC-015I) and cancellation callbacks delaying shutdown (SC-016E). Both have local fixtures.
 
 ## Architecture handoff
 
-The architecture places Start, source registration and atomic End on the encrypted writer. SC-011E will let the display catch up without delaying storage. SC-010O will join these operations in a Desktop-owned session with synthetic capture and speech, and SC-010A will supply the real adapters. SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
+Start, source registration and atomic End are implemented on the encrypted writer. SC-010O will join these operations in a Desktop-owned session with synthetic capture and speech, and SC-010A will supply the real adapters. SC-024A owns summary job execution. SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
 
 ## Current product boundary
 

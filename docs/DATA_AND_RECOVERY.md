@@ -140,7 +140,7 @@ Atomically commit the terminal session state, final transcript version/completen
 
 Summary generation uses committed finalized evidence and reports relevant incompleteness. It does not silently treat a provisional tail as confirmed speech. If users later correct or confirm text, create an explicit revision and a new generation request.
 
-The planned SC-010N transaction is the producer of this job. SC-024A claims the same pending row using its fixed input identity. Recovery rereads an ambiguous End after settlement before retrying. [Design decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
+Schema migration 6 adds the summary job rows and a reference from each finalized session to its original job. End verifies the expected transcript commit and the registered profile, creates one pending summary job, and records the terminal state and completeness in that transaction. The job key uses the session, transcript version, positive integer template version and the summary output kind. SC-024A will claim the same pending row. An exact retry returns the original receipt, including its End time. After an ambiguous End, wait for settlement before reading that receipt. [Design decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries)
 
 ## Crash and restart recovery
 

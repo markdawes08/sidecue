@@ -3567,7 +3567,7 @@
       "id": "SC-010N",
       "phase": 1,
       "title": "Finalize a session and enqueue its summary in one transaction",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3613,7 +3613,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-08-architecture.md"
+        "docs/evidence/planning/2026-12-08-architecture.md",
+        "docs/evidence/SC-010N/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null

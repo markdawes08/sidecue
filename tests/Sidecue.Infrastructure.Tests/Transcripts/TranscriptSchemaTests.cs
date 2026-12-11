@@ -18,20 +18,20 @@ public sealed class TranscriptSchemaTests
         using var database = new EncryptedTestDatabase();
         using (SqliteConnection connection = database.Store.CreateNewTranscriptStore(TestAppVersion, cancellationToken))
         {
-            Assert.Equal("5", Scalar(connection, "SELECT count(*) FROM schema_versions;"));
-            Assert.Equal("9", Scalar(connection, """
+            Assert.Equal("6", Scalar(connection, "SELECT count(*) FROM schema_versions;"));
+            Assert.Equal("10", Scalar(connection, """
                 SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name IN (
                     'sessions', 'timeline_epochs', 'audio_streams', 'transcript_events',
                     'transcript_segments', 'transcript_segment_revisions', 'transcript_gaps', 'transcript_event_aliases',
-                    'session_registrations'
+                    'session_registrations', 'background_jobs'
                 );
                 """));
         }
 
         using SqliteConnection reopened = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
         Assert.Throws<EncryptedDatabaseException>(() =>
-            SchemaMigrator.Apply(reopened, TranscriptSchema.Migrations[..4], TestAppVersion, cancellationToken));
-        Assert.Equal("5", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
+            SchemaMigrator.Apply(reopened, TranscriptSchema.Migrations[..5], TestAppVersion, cancellationToken));
+        Assert.Equal("6", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
         Assert.Equal("1", Scalar(reopened, "PRAGMA cipher_status;"));
         Assert.Equal("wal", Scalar(reopened, "PRAGMA journal_mode;"));
         Assert.Equal("1", Scalar(reopened, "PRAGMA foreign_keys;"));
@@ -115,13 +115,14 @@ public sealed class TranscriptSchemaTests
             transaction.Commit();
         }
 
-        using (SqliteConnection versionFour = database.Store.OpenExisting())
+        using (SqliteConnection versionFive = database.Store.OpenExisting())
         {
-            SchemaMigrator.Apply(versionFour, TranscriptSchema.Migrations[..4], TestAppVersion, cancellationToken);
+            SchemaMigrator.Apply(versionFive, TranscriptSchema.Migrations[..5], TestAppVersion, cancellationToken);
         }
 
         using SqliteConnection reopened = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
-        Assert.Equal("5", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
+        Assert.Equal("6", Scalar(reopened, "SELECT count(*) FROM schema_versions;"));
+        Assert.Equal("0", Scalar(reopened, "SELECT count(*) FROM background_jobs;"));
         Assert.Equal("1", Scalar(reopened, """
             SELECT count(*) FROM transcript_gaps g
             JOIN transcript_events e USING (session_id, source_id, stream_epoch, event_id, kind)
@@ -156,6 +157,7 @@ public sealed class TranscriptSchemaTests
             database.Store, TestAppVersion, createNew: false, cancellationToken);
         var legacySession = new SessionId(new Guid(sessionId, bigEndian: true));
         Assert.Null(await store.ReadSessionRegistrationAsync(legacySession, cancellationToken));
+        Assert.Null(await store.ReadFinalizationAsync(legacySession, cancellationToken));
         SessionSnapshot snapshot = await store.ReadSessionAsync(legacySession, cancellationToken);
         FinalSegment restoredFinal = Assert.IsType<FinalSegment>(snapshot.Entries[0].Write.Event);
         Assert.Equal(new SegmentId(new Guid(segmentId, bigEndian: true)), restoredFinal.SegmentId);
@@ -197,7 +199,7 @@ public sealed class TranscriptSchemaTests
         }
 
         using SqliteConnection upgraded = database.Store.OpenExistingTranscriptStore(TestAppVersion, cancellationToken);
-        Assert.Equal("5", Scalar(upgraded, "SELECT count(*) FROM schema_versions;"));
+        Assert.Equal("6", Scalar(upgraded, "SELECT count(*) FROM schema_versions;"));
         Assert.Equal("1", Scalar(upgraded, "SELECT count(*) FROM sqlite_schema WHERE name = 'transcript_events';"));
     }
 

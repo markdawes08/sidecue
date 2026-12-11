@@ -197,6 +197,26 @@ internal static class TranscriptSchema
             speech_configuration_version TEXT NOT NULL,
             FOREIGN KEY (session_id, timeline_epoch_id) REFERENCES timeline_epochs (session_id, id)
         ) STRICT;
+        """,
+        """
+        CREATE TABLE background_jobs (
+            id BLOB NOT NULL PRIMARY KEY CHECK (length(id) = 16 AND id <> zeroblob(16)),
+            session_id BLOB NOT NULL REFERENCES sessions (id),
+            transcript_version INTEGER NOT NULL CHECK (transcript_version >= 0),
+            profile_version_id BLOB NOT NULL REFERENCES prompt_profile_versions (id),
+            template_version INTEGER NOT NULL CHECK (template_version > 0),
+            kind TEXT NOT NULL,
+            state TEXT NOT NULL,
+            UNIQUE (session_id, transcript_version, template_version, kind)
+        ) STRICT;
+
+        CREATE TRIGGER background_jobs_input_immutable
+        BEFORE UPDATE OF id, session_id, transcript_version, profile_version_id, template_version, kind ON background_jobs
+        BEGIN
+            SELECT RAISE(ABORT, 'Job inputs cannot be changed.');
+        END;
+
+        ALTER TABLE sessions ADD COLUMN summary_job_id BLOB REFERENCES background_jobs (id);
         """
     ];
 

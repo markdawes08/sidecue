@@ -194,8 +194,13 @@ interface ISessionStore
     Task<CommitReceipt> CommitTranscriptAsync(TranscriptWrite write, CancellationToken ct);
     Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct);
     Task<SessionSnapshot?> ReadExistingSessionAsync(SessionId id, CancellationToken ct);
-    Task<EndReceipt> EndAndEnqueueSummaryAsync(EndSessionWrite write, CancellationToken ct);
     Task SaveAssistArtifactAsync(AssistArtifact artifact, CancellationToken ct);
+}
+
+interface ISessionFinalizationStore
+{
+    Task<EndReceipt> EndAndEnqueueSummaryAsync(EndSessionWrite write, SessionFinalizationFence fence, CancellationToken ct);
+    Task<EndReceipt?> ReadFinalizationAsync(SessionId session, CancellationToken ct);
 }
 
 interface IBackgroundJobStore
@@ -211,7 +216,9 @@ interface IBackgroundJobStore
 
 Capture opening and recovery reconciliation use `ReadExistingSessionAsync` to require a session record and validate its full history in the same read. A registered session without entries returns a version-zero snapshot. An absent session returns null and blocks capture or retry.
 
-`EndAndEnqueueSummaryAsync` atomically persists terminal session state, transcript completeness, and a uniquely keyed summary job. The summary job references a fixed transcript version and profile/template version. A retry cannot silently run on a different evidence snapshot.
+`EndAndEnqueueSummaryAsync` atomically persists terminal session state, transcript completeness, and a uniquely keyed summary job. The request pins the final commit version, registered profile, summary template version, completeness and End timestamp. The writer checks the commit version within the transaction. The receipt identifies the same frozen inputs and job on an exact retry.
+
+Use one finalization fence per session owner. Recovery closes admission before a queued write can commit. If the write has already won admission at the commit boundary, await settlement and reread the durable receipt.
 
 Jobs use expiring leases and a fencing token. Completion from an old lease cannot overwrite a newer attempt. Cancellation/deletion tombstones are checked again before applying job output. Generated note versions and user-edited versions remain distinct.
 

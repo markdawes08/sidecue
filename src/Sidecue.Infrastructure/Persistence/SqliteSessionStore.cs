@@ -8,9 +8,9 @@ using Sidecue.Infrastructure.Profiles;
 
 namespace Sidecue.Infrastructure.Persistence;
 
-/// <summary>Serializes durable transcript and profile operations on a bounded background worker.</summary>
+/// <summary>Serializes durable session, transcript and profile operations on a bounded background worker.</summary>
 public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader, ITranscriptPageReader, ITranscriptSnapshotReader,
-    IAssistanceProfileStore, ISessionRegistrationStore, IAsyncDisposable
+    IAssistanceProfileStore, ISessionRegistrationStore, ISessionFinalizationStore, IAsyncDisposable
 {
     private const int PendingCapacity = 32;
     private readonly Channel<WorkItem> queue = Channel.CreateBounded<WorkItem>(
@@ -68,6 +68,22 @@ public sealed class SqliteSessionStore : ISessionStore, ITranscriptCutoffReader,
         if (session.Value == Guid.Empty)
             throw new ArgumentException("A session identity is required.", nameof(session));
         return Enqueue(connection => SessionRegistrationJournal.Read(connection, session, ct), ct);
+    }
+
+    public Task<EndReceipt> EndAndEnqueueSummaryAsync(EndSessionWrite write, SessionFinalizationFence fence, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(write);
+        ArgumentNullException.ThrowIfNull(fence);
+        if (fence.SessionId != write.SessionId)
+            throw new ArgumentException("The recovery fence belongs to a different session.", nameof(fence));
+        return Enqueue(connection => SessionFinalizationJournal.EndAndEnqueueSummary(connection, write, fence, ct), ct);
+    }
+
+    public Task<EndReceipt?> ReadFinalizationAsync(SessionId session, CancellationToken ct)
+    {
+        if (session.Value == Guid.Empty)
+            throw new ArgumentException("A session identity is required.", nameof(session));
+        return Enqueue(connection => SessionFinalizationJournal.Read(connection, session, ct), ct);
     }
 
     public Task<SessionSnapshot> ReadSessionAsync(SessionId id, CancellationToken ct)
