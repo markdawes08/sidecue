@@ -3623,7 +3623,7 @@
       "id": "SC-010O",
       "phase": 1,
       "title": "Run a durable two-source meeting through Desktop session composition",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-010",
       "depends_on": [
@@ -3666,7 +3666,8 @@
         "validation": []
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-08-architecture.md"
+        "docs/evidence/planning/2026-12-08-architecture.md",
+        "docs/evidence/SC-010O/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null
@@ -3814,7 +3815,7 @@
       "follow_ups": [
         "Verify the SC-010F recovery fence across production acquisition, uploads and queued durable finalization, including failure while a lease stop is already pending. Ensure finalization invocation returns a task for every admitted operation, and retain resources through SC-012E settlement and other pending effects.",
         "Verify full-history integrity at open and recovery using bounded, consistent reads off the writer queue. Exercise writer progress and detection of an invalid intermediate entry. Preserve the SC-010G targeted lookup on each partial.",
-        "Give storage owners an observable settlement point for outstanding pipeline cleanup and ambiguous writes before reuse or disposal. Check a delayed write during shutdown."
+        "Use the SC-010O shutdown settlement signals before writer reuse or disposal. Reconcile a delayed write at shutdown and inject a source-registration write failure before capture activation."
       ],
       "blockers": [],
       "owner": null

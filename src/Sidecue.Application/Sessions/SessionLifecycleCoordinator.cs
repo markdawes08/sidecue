@@ -32,6 +32,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     private LifecycleSnapshot snapshot;
     private Task startSettlement = Task.CompletedTask;
     private Task finalizationSettlement = Task.CompletedTask;
+    private Task recoveryStopSettlement = Task.CompletedTask;
+    private TaskCompletionSource? captureShutdown;
     private ICaptureLease? capture;
     private GenerationPermit? generation;
     private Task contextReady = Task.CompletedTask;
@@ -110,6 +112,15 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         Task pending;
         lock (sync) pending = finalizationSettlement;
         return pending.WaitAsync(cancellationToken);
+    }
+
+    /// <summary>Waits for capture stops and late-open cleanup after coordinator disposal begins.</summary>
+    /// <remarks>The owner separately waits for durable Start, End and transcript effects before releasing the store.</remarks>
+    public Task WaitForCaptureShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        lock (sync)
+            return (captureShutdown ?? throw new InvalidOperationException("Coordinator disposal has not started."))
+                .Task.WaitAsync(cancellationToken);
     }
 
     // Internal until SC-016 supplies authoritative UI publication and provider send admission.
@@ -516,7 +527,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             await commands.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
             {
-                lock (sync) { if (recoveryRequested || snapshot.State == SessionLifecycleState.Completed) return; }
+                lock (sync) { if (disposed || recoveryRequested || snapshot.State == SessionLifecycleState.Completed) return; }
                 bool stopPending = false;
                 EventErrorCategory failure = EventErrorCategory.DeviceUnavailable;
                 try
@@ -537,11 +548,11 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                     Task finalization;
                     lock (activation)
                     {
-                        lock (sync) { if (recoveryRequested) return; }
+                        lock (sync) { if (disposed || recoveryRequested) return; }
                         finalization = effects.FinalizeAndEnqueueAsync(session, outcome, CancellationToken.None);
                     }
                     if (finalization is null) throw new InvalidOperationException("Finalization did not return a task.");
-                    _ = ObserveFinalizationSettlementAsync(finalization, settlement!);
+                    _ = ObserveSettlementAsync(finalization, settlement!);
                     finalizationObserved = true;
                     await finalization.WaitAsync(finalizationTimeout, CancellationToken.None).ConfigureAwait(false);
                     lock (sync)
@@ -582,6 +593,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         GenerationPermit? old;
         ICaptureLease? lease;
         Task<bool>? inFlightStop;
+        TaskCompletionSource settlement;
         bool fenced = true;
         lock (activation)
         {
@@ -590,6 +602,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                 ThrowIfDisposed();
                 if (recoveryRequested) return;
                 recoveryRequested = true;
+                settlement = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                recoveryStopSettlement = settlement.Task;
                 opening = openingCancellation;
                 old = generation;
                 generation = null;
@@ -613,8 +627,8 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         {
             Task leaseStop = lease is null ? Task.CompletedTask : StopLeaseAsync(lease, CaptureStopReason.Recovery);
             Task all = Task.WhenAll(effectStop, leaseStop, inFlightStop ?? Task.FromResult(true));
-            try { await all.WaitAsync(drainTimeout, CancellationToken.None).ConfigureAwait(false); }
-            catch (TimeoutException) { _ = ObserveStopAsync(all); throw; }
+            _ = ObserveSettlementAsync(all, settlement);
+            await all.WaitAsync(drainTimeout, CancellationToken.None).ConfigureAwait(false);
             if (inFlightStop is not null && !await inFlightStop.ConfigureAwait(false)) stopped = false;
         }
         catch { stopped = false; }
@@ -647,7 +661,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         using var opening = new CancellationTokenSource();
         lock (sync)
         {
-            if (pauseRequested || endRequested || recoveryRequested) return;
+            if (disposed || pauseRequested || endRequested || recoveryRequested) return;
             openingCancellation = opening;
         }
         Task<ICaptureLease>? task = null;
@@ -658,7 +672,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             bool stop;
             lock (activation)
             {
-                lock (sync) stop = pauseRequested || endRequested || recoveryRequested;
+                lock (sync) stop = disposed || pauseRequested || endRequested || recoveryRequested;
                 if (!stop)
                 {
                     capture = opened;
@@ -720,10 +734,10 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         try { _ = await task.ConfigureAwait(false); } catch { }
     }
 
-    private static async Task ObserveFinalizationSettlementAsync(Task task, TaskCompletionSource settlement)
+    private static async Task ObserveSettlementAsync(Task task, TaskCompletionSource settlement)
     {
         try { await task.ConfigureAwait(false); }
-        catch { /* Settlement does not expose the effect's error details or committed outcome. */ }
+        catch { /* The settlement signal does not report the operation outcome. */ }
         finally { settlement.TrySetResult(); }
     }
 
@@ -845,13 +859,16 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
     {
         bool shouldStop;
         lock (sync) shouldStop = !disposed && snapshot.State is not (SessionLifecycleState.Idle or SessionLifecycleState.Completed or SessionLifecycleState.Interrupted or SessionLifecycleState.RecoveryRequired);
-        if (shouldStop) await EnterRecoveryAsync(EventErrorCategory.Cancelled).ConfigureAwait(false);
+        if (shouldStop) await EnterRecoveryUnlessDisposedAsync(EventErrorCategory.Cancelled).ConfigureAwait(false);
         CancellationTokenSource? opening;
         GenerationPermit? old;
+        TaskCompletionSource shutdown;
         lock (sync)
         {
             if (disposed) return;
             disposed = true;
+            shutdown = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            captureShutdown = shutdown;
             opening = openingCancellation;
             old = generation;
             generation = null;
@@ -865,25 +882,36 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             // One outstanding operation can still hold the gate (for example, an
             // ambiguous durable start). Acquisition is already fenced. Cleanup is
             // deferred rather than claiming that pending work was cancelled.
-            _ = CleanupWhenAvailableAsync();
+            _ = CleanupWhenAvailableAsync(shutdown);
             return;
         }
-        try
-        {
-            try { await StopCaptureAsync(CaptureStopReason.Recovery).ConfigureAwait(false); }
-            catch { lock (sync) snapshot = snapshot with { Capture = SessionCaptureState.Failed }; }
-        }
-        finally { commands.Release(); }
+        await StopForDisposalAsync(shutdown).ConfigureAwait(false);
     }
 
-    private async Task CleanupWhenAvailableAsync()
+    private async Task CleanupWhenAvailableAsync(TaskCompletionSource shutdown)
     {
         await commands.WaitAsync().ConfigureAwait(false);
+        await StopForDisposalAsync(shutdown).ConfigureAwait(false);
+    }
+
+    private async Task StopForDisposalAsync(TaskCompletionSource shutdown)
+    {
         try
         {
             try { await StopCaptureAsync(CaptureStopReason.Recovery).ConfigureAwait(false); }
             catch { lock (sync) snapshot = snapshot with { Capture = SessionCaptureState.Failed }; }
         }
-        finally { commands.Release(); }
+        finally
+        {
+            // The command gate has drained any in-progress open. Disposal has closed new
+            // admission, so these are the last capture operations that can hold resources.
+            Task lateOpen = (Task?)lateOpenCleanup ?? Task.CompletedTask;
+            Task stopping;
+            lock (activation) stopping = (Task?)captureStopResult ?? Task.CompletedTask;
+            Task recoveryStop;
+            lock (sync) recoveryStop = recoveryStopSettlement;
+            commands.Release();
+            _ = ObserveSettlementAsync(Task.WhenAll(lateOpen, stopping, recoveryStop), shutdown);
+        }
     }
 }

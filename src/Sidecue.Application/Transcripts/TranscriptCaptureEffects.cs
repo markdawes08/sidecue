@@ -48,6 +48,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
     private bool disposed;
     private SessionLifecycleCoordinator? lifecycle;
     private Task<CommitReceipt>? pendingCommit;
+    private TaskCompletionSource? shutdown;
 
     public TranscriptCaptureEffects(SessionId session, ISessionLifecycleEffects inner, ITranscriptCaptureFactory factory,
         ISessionStore store, Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish,
@@ -116,6 +117,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         await reconciliation.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            lock (sync) ObjectDisposedException.ThrowIf(disposed, this);
             var outstanding = Volatile.Read(ref pendingCommit);
             if (outstanding is { IsCompleted: false })
                 throw new InvalidOperationException("A previous transcript write is still unresolved.");
@@ -153,11 +155,10 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         RequireSession(session);
         lock (sync)
         {
-            foreach (var previous in runs.Where(run => run.Task.IsCompletedSuccessfully).ToArray())
+            foreach (var previous in runs.Where(run => run.TryRetire()).ToArray())
             {
                 retiredSpeechFailure |= previous.HasTerminalSpeechFailure;
                 runs.Remove(previous);
-                previous.Cancellation.Dispose();
             }
             Volatile.Write(ref publishedRuns, runs.ToArray());
             if (disposed || recovering || Volatile.Read(ref recoveryFenced) != 0 || runs.Count >= MaximumPendingRuns)
@@ -257,7 +258,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         // that finishes before the second check must already be registered.
         bool pendingEvidence = pending.Any(run => run.Gate.HasActiveStages) || recovery.HasPendingOrWaiting;
         if (pendingEvidence) SignalRecovery();
-        foreach (var run in pending) _ = run.Cancellation.CancelAsync();
+        foreach (var run in pending) _ = run.RequestCancellationAsync();
         _ = ObserveAsync(all);
         cancellationToken.ThrowIfCancellationRequested();
         if (pendingEvidence || pending.Any(run => run.Gate.HasUnconfirmedWrite))
@@ -283,7 +284,7 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
             NotifyRecovery();
         }
         foreach (var run in pending) RecordShutdownStatuses(run.Sources);
-        foreach (var run in pending) _ = run.Cancellation.CancelAsync();
+        foreach (var run in pending) _ = run.RequestCancellationAsync();
         return inner.StopForRecoveryAsync(session, cancellationToken);
     }
 
@@ -443,28 +444,48 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         failure?.Throw();
     }
 
+    /// <summary>Waits for run cleanup and any admitted transcript write after disposal begins.</summary>
+    public Task WaitForShutdownAsync(CancellationToken cancellationToken = default)
+    {
+        lock (sync)
+            return (shutdown ?? throw new InvalidOperationException("Transcript effects disposal has not started."))
+                .Task.WaitAsync(cancellationToken);
+    }
+
     public ValueTask DisposeAsync()
     {
         Run[] pending;
+        TaskCompletionSource settled;
         lock (sync)
         {
             if (disposed) return ValueTask.CompletedTask;
             disposed = true;
             recovering = true;
             pending = runs.ToArray();
+            settled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            shutdown = settled;
         }
         foreach (var run in pending) run.Gate.Seal();
-        foreach (var run in pending) _ = run.Cancellation.CancelAsync();
-        _ = CleanupAsync(pending);
+        foreach (var run in pending) _ = run.RequestCancellationAsync();
+        _ = CleanupAsync(pending, settled);
         return ValueTask.CompletedTask;
     }
 
-    private async Task CleanupAsync(Run[] pending)
+    private async Task CleanupAsync(Run[] pending, TaskCompletionSource settled)
     {
-        try { await Task.WhenAll(pending.Select(run => run.Task)).ConfigureAwait(false); }
-        catch { }
-        foreach (var run in pending) run.Cancellation.Dispose();
-        serialization.Dispose();
+        try
+        {
+            await ObserveAsync(Task.WhenAll(pending.Select(run => run.Task))).ConfigureAwait(false);
+            await reconciliation.WaitAsync().ConfigureAwait(false);
+            try
+            {
+                if (Volatile.Read(ref pendingCommit) is { } commit) await ObserveAsync(commit).ConfigureAwait(false);
+            }
+            finally { reconciliation.Release(); }
+            await Task.WhenAll(pending.Select(run => run.ReleaseCancellationAsync())).ConfigureAwait(false);
+            serialization.Dispose();
+        }
+        finally { settled.TrySetResult(); }
     }
 
     private sealed class Run : ICaptureLease
@@ -474,6 +495,10 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         private readonly Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish;
         private readonly SemaphoreSlim serialization;
         private readonly TranscriptCaptureEffects owner;
+        private readonly object cancellationSync = new();
+        private readonly CancellationTokenSource cancellation = new();
+        private Task? callbacks;
+        private Task? cancellationRelease;
         private bool activated;
         public Run(TranscriptUploadGate gate, TranscriptCaptureBatch batch, TranscriptPipeline pipeline,
             Func<TranscriptPipelineUpdate, CancellationToken, ValueTask> publish, SemaphoreSlim serialization,
@@ -489,17 +514,47 @@ public sealed class TranscriptCaptureEffects : ISessionLifecycleEffects, ISessio
         public TranscriptUploadGate Gate { get; }
         public bool HasTerminalSpeechFailure => pipeline.HasTerminalSpeechFailure;
         public IReadOnlyList<TranscriptPipelineSource> Sources => batch.Sources;
-        public CancellationTokenSource Cancellation { get; } = new();
         public Task Task { get; private set; } = Task.CompletedTask;
         public void Activate()
         {
             activated = true;
             Gate.Activate();
             Task = System.Threading.Tasks.Task.Run(() =>
-                pipeline.RunAsync(batch.Sources, publish, Cancellation.Token, Gate.Accept, serialization,
+                pipeline.RunAsync(batch.Sources, publish, cancellation.Token, Gate.Accept, serialization,
                     Gate.TryBeginWrite, Gate.ConfirmWrite, (item, ct) => owner.TrackPending(item, Gate, ct), owner.RejectWrite,
                     retainInterruptedWrites: false, owner.recovery.Discard, Gate.TryBeginStaging, Gate.EndStaging));
         }
+        public Task RequestCancellationAsync()
+        {
+            lock (cancellationSync)
+            {
+                if (cancellationRelease is not null) return cancellationRelease;
+                return callbacks ??= ObserveAsync(cancellation.CancelAsync());
+            }
+        }
+
+        public bool TryRetire()
+        {
+            lock (cancellationSync)
+            {
+                if (!Task.IsCompletedSuccessfully || callbacks is { IsCompleted: false }) return false;
+                _ = ReleaseCancellationAsync();
+                return true;
+            }
+        }
+
+        public Task ReleaseCancellationAsync()
+        {
+            lock (cancellationSync)
+                return cancellationRelease ??= ReleaseAfterCallbacksAsync(callbacks ?? System.Threading.Tasks.Task.CompletedTask);
+        }
+
+        private async Task ReleaseAfterCallbacksAsync(Task callbackTask)
+        {
+            await callbackTask.ConfigureAwait(false);
+            cancellation.Dispose();
+        }
+
         public async Task StopAsync(CaptureStopReason reason, CancellationToken cancellationToken)
         {
             try

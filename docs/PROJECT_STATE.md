@@ -4,13 +4,13 @@ Updated December 11, 2026. The [backlog](../tasks/backlog.json) owns current tas
 
 ## Next block on this PC
 
-**SC-010O · Run a durable two-source meeting through Desktop session composition.** Use the reviewed local SQLCipher build and disposable storage. Drive Start and End through the Desktop owner with synthetic capture and speech, then reopen the encrypted transcript and summary job. See the [task card](tasks/SC-010.md#sc-010o) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-015J · Authorize and bound every OpenAI transmission for one request.** Share one revocable attempt and byte budget across count, streaming and retry. Verify handoff order with synthetic credentials and an in-process HTTP handler. See the [task card](tasks/SC-015.md#sc-015j) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-016E separates answer invalidation and permit notification from lifecycle command serialization. Replacement, End and recovery progressed with a callback held, and the old answer stayed fenced. The Release build and 107 focused tests passed. [Evidence](evidence/SC-016E/2026-12-11.md)
+SC-010O composes a meeting in Desktop. A local SQLCipher run saved both synthetic source epochs and one gap, then reopened the exact three commits and one pending summary job. The Release build and 112 focused tests passed. [Evidence](evidence/SC-010O/2026-12-11.md)
 
 ## Architecture handoff
 
-Start, source registration and atomic End are implemented on the encrypted writer. SC-010O composes those operations and the presentation feed in a Desktop-owned session. SC-010A supplies the real adapters. SC-024A owns summary job execution, and SC-015J owns the shared request authorization and budget. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
+The Desktop meeting now owns Start, source registration, the presentation feed and atomic End while the app owns the encrypted writer. SC-010A supplies the real adapters and shell wiring after G0. SC-010B covers failure shutdown and reconciliation through that composition. SC-024A owns summary job execution. [Architecture decision](DECISIONS.md#adr-044-session-ownership-and-delivery-boundaries) · [Block sequence](IMPLEMENTATION_PLAN.md#session-integration-sequence)
 
 ## Current product boundary
 

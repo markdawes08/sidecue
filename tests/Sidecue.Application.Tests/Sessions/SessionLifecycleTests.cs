@@ -121,9 +121,14 @@ public sealed partial class SessionLifecycleTests
 
         Task ending = fixture.Controller.EndAsync(TestContext.Current.CancellationToken);
         var lateLease = fixture.Effects.NewLease();
+        Task? shutdown = null;
         try
         {
             await ending.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
+            await fixture.Controller.EndAsync(TestContext.Current.CancellationToken);
+            await fixture.Controller.DisposeAsync();
+            shutdown = fixture.Controller.WaitForCaptureShutdownAsync(TestContext.Current.CancellationToken);
+            Assert.False(shutdown.IsCompleted);
         }
         finally
         {
@@ -131,7 +136,7 @@ public sealed partial class SessionLifecycleTests
             await Task.WhenAll(resuming, ending).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
         }
         await lateLease.Disposed.Task.WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
-        await fixture.Controller.EndAsync(TestContext.Current.CancellationToken);
+        await Assert.IsAssignableFrom<Task>(shutdown).WaitAsync(TimeSpan.FromSeconds(5), TestContext.Current.CancellationToken);
 
         Assert.Equal(SessionLifecycleState.Completed, fixture.Controller.Snapshot.State);
         Assert.Equal(0, lateLease.Activations);
