@@ -6433,7 +6433,7 @@
       "id": "SC-016E",
       "phase": 2,
       "title": "Keep generation cancellation callbacks outside lifecycle command serialization",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "depends_on": [
         "SC-007",
@@ -6462,7 +6462,8 @@
       ],
       "requires_interactive_windows_evidence": false,
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/SC-016E/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null

@@ -328,7 +328,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             snapshot = snapshot with { ContextEpoch = epoch, ContextStart = boundary, ActiveRequest = null,
                 Generation = old is null ? snapshot.Generation : SessionGenerationState.Cancelled };
         }
-        old?.Cancel();
+        old?.RequestCancellation();
         await clears.WaitAsync(CancellationToken.None).ConfigureAwait(false);
         try
         {
@@ -363,9 +363,9 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             {
                 throw new InvalidOperationException("The session is not accepting foreground requests.");
             }
+            GenerationPermit? previous = null;
             try
             {
-                GenerationPermit? previous;
                 GenerationPermit? next = null;
                 bool activationFailed = false;
                 lock (sync)
@@ -381,11 +381,11 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                     // Reserve a later control version for Clear/End even if activation succeeds.
                     if (answerControlVersion >= long.MaxValue - 1)
                         throw new InvalidOperationException("The answer control version limit was reached.");
-                    previous = generation;
                     var fence = new AnswerFence(session, snapshot.ContextEpoch, request);
                     // Activation consumes its version even on failure. Do not expose a permit
                     // or retain the superseded generation if the projection rejects it.
                     AnswerProjectionResult activated = answerProjection.Activate(++answerControlVersion, fence);
+                    previous = generation;
                     if (activated.Outcome != AnswerProjectionOutcome.Applied)
                     {
                         generation = null;
@@ -402,11 +402,14 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
                         snapshot = snapshot with { ActiveRequest = fence, Generation = SessionGenerationState.BuildingContext };
                     }
                 }
-                previous?.Cancel();
                 if (activationFailed) throw new InvalidOperationException("Answer projection activation failed.");
                 return next!;
             }
-            finally { commands.Release(); }
+            finally
+            {
+                commands.Release();
+                previous?.RequestCancellation();
+            }
         }
     }
 
@@ -443,7 +446,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
             InvalidateAnswer();
             snapshot = snapshot with { ActiveRequest = null, Generation = SessionGenerationState.Failed };
         }
-        previous?.Cancel();
+        previous?.RequestCancellation();
         return true;
     }
 
@@ -508,7 +511,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         {
             Cancel(admissionClosed);
             Cancel(opening);
-            old?.Cancel();
+            old?.RequestCancellation();
             if (fenceFailed) { await EnterRecoveryUnlessDisposedAsync(EventErrorCategory.DeviceUnavailable).ConfigureAwait(false); return; }
             await commands.WaitAsync(CancellationToken.None).ConfigureAwait(false);
             try
@@ -601,7 +604,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         }
         Cancel(admissionClosed);
         Cancel(opening);
-        old?.Cancel();
+        old?.RequestCancellation();
         Task effectStop;
         try { effectStop = effects.StopForRecoveryAsync(session, CancellationToken.None); }
         catch { effectStop = Task.FromException(new InvalidOperationException("Recovery stop failed.")); }
@@ -856,7 +859,7 @@ public sealed class SessionLifecycleCoordinator : IAsyncDisposable
         }
         Cancel(admissionClosed);
         Cancel(opening);
-        old?.Cancel();
+        old?.RequestCancellation();
         if (!await commands.WaitAsync(drainTimeout).ConfigureAwait(false))
         {
             // One outstanding operation can still hold the gate (for example, an

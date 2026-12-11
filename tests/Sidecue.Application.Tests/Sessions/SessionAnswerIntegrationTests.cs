@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Sidecue.Application.Tests.Sessions;
 
-public sealed class SessionAnswerIntegrationTests
+public sealed partial class SessionAnswerIntegrationTests
 {
     [Fact]
     public async Task StreamingAndCompletionStayInStepWithLifecycleAndSurvivePauseAndHide()

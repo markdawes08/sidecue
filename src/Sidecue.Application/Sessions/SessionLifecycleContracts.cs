@@ -92,9 +92,14 @@ public interface ISessionLifecycleEffects
 }
 
 /// <summary>The caller disposes the permit after its generation operation has stopped.</summary>
+/// <remarks>The token is signalled when cancellation is requested. Registered callbacks may finish later.</remarks>
 public sealed class GenerationPermit : IDisposable
 {
+    private readonly object sync = new();
     private readonly CancellationTokenSource cancellation = new();
+    private Task? cancellationSettlement;
+    private bool disposed;
+
     internal GenerationPermit(AnswerFence fence)
     {
         Fence = fence;
@@ -102,11 +107,38 @@ public sealed class GenerationPermit : IDisposable
     }
     public AnswerFence Fence { get; }
     public CancellationToken CancellationToken { get; }
-    internal void Cancel()
+    internal void RequestCancellation()
     {
-        try { cancellation.Cancel(); }
-        catch (ObjectDisposedException) { }
-        catch (AggregateException) { /* A callback cannot prevent fencing or stopping capture. */ }
+        lock (sync)
+        {
+            if (disposed || cancellationSettlement is not null) return;
+            // CancelAsync marks the token immediately and runs registered callbacks separately.
+            cancellationSettlement = ObserveCallbacksAsync(cancellation.CancelAsync());
+        }
     }
-    public void Dispose() => cancellation.Dispose();
+
+    public void Dispose()
+    {
+        Task? settlement;
+        lock (sync)
+        {
+            if (disposed) return;
+            disposed = true;
+            settlement = cancellationSettlement;
+        }
+        if (settlement is null || settlement.IsCompleted) cancellation.Dispose();
+        else _ = DisposeAfterCallbacksAsync(settlement);
+    }
+
+    private static async Task ObserveCallbacksAsync(Task callbacks)
+    {
+        try { await callbacks.ConfigureAwait(false); }
+        catch (AggregateException) { /* Callback failures do not change the lifecycle outcome. */ }
+    }
+
+    private async Task DisposeAfterCallbacksAsync(Task settlement)
+    {
+        await settlement.ConfigureAwait(false);
+        cancellation.Dispose();
+    }
 }

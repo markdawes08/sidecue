@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Sidecue.Application.Tests.Sessions;
 
-public sealed class SessionLifecycleTests
+public sealed partial class SessionLifecycleTests
 {
     [Fact]
     public async Task PauseDropsUnsentAudioWithoutCancellingApprovedGenerationAndHideOnlyHides()
