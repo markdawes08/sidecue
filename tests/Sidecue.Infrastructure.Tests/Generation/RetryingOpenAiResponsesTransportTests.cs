@@ -6,7 +6,7 @@ using Xunit;
 
 namespace Sidecue.Infrastructure.Tests.Generation;
 
-public sealed class RetryingOpenAiResponsesTransportTests
+public sealed partial class RetryingOpenAiResponsesTransportTests
 {
     private static readonly OpenAiRequestPayload Payload = new("{}"u8.ToArray(), "{}"u8.ToArray());
     private static readonly OpenAiRetryPolicy ImmediatePolicy = new(3, TimeSpan.FromSeconds(5), TimeSpan.Zero, TimeSpan.FromSeconds(1));
@@ -45,16 +45,22 @@ public sealed class RetryingOpenAiResponsesTransportTests
     [Fact]
     public async Task RetryWaitsForServerDelayUsingInjectedClock()
     {
-        var time = new ManualTimeProvider();
+        var retryDelay = TimeSpan.FromSeconds(4);
+        var retryScheduled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var time = new ManualTimeProvider(due =>
+        {
+            if (due == retryDelay) retryScheduled.TrySetResult();
+        });
         var inner = new ScriptedTransport
         {
             Count = call => call == 1
-                ? throw new OpenAiTransportException(EventErrorCategory.ProviderRateLimit, true, TimeSpan.FromSeconds(4))
+                ? throw new OpenAiTransportException(EventErrorCategory.ProviderRateLimit, true, retryDelay)
                 : Task.FromResult(9)
         };
         var policy = new OpenAiRetryPolicy(2, TimeSpan.FromSeconds(10), TimeSpan.Zero, TimeSpan.FromSeconds(5));
         var wrapper = new RetryingOpenAiResponsesTransport(inner, policy, time);
         Task<int> request = wrapper.CountInputTokensAsync(Payload, CancellationToken.None);
+        await retryScheduled.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         Assert.Equal(1, inner.CountCalls);
         time.Advance(TimeSpan.FromSeconds(3));
         Assert.False(request.IsCompleted);
@@ -66,13 +72,19 @@ public sealed class RetryingOpenAiResponsesTransportTests
     [Fact]
     public async Task CancellationDuringRetryDelayDoesNotResend()
     {
-        var time = new ManualTimeProvider();
+        var retryDelay = TimeSpan.FromSeconds(4);
+        var retryScheduled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var time = new ManualTimeProvider(due =>
+        {
+            if (due == retryDelay) retryScheduled.TrySetResult();
+        });
         var inner = new ScriptedTransport { Count = _ => throw new OpenAiTransportException(
-            EventErrorCategory.ProviderRateLimit, true, TimeSpan.FromSeconds(4)) };
+            EventErrorCategory.ProviderRateLimit, true, retryDelay) };
         var policy = new OpenAiRetryPolicy(3, TimeSpan.FromSeconds(10), TimeSpan.Zero, TimeSpan.FromSeconds(5));
         var wrapper = new RetryingOpenAiResponsesTransport(inner, policy, time);
         using var cancellation = new CancellationTokenSource();
         Task<int> request = wrapper.CountInputTokensAsync(Payload, cancellation.Token);
+        await retryScheduled.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
         cancellation.Cancel();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => request);
         time.Advance(TimeSpan.FromSeconds(5));
@@ -117,20 +129,35 @@ public sealed class RetryingOpenAiResponsesTransportTests
     public async Task TimeoutDoesNotRetryStillRunningCountAndHoldsAdmissionUntilItSettles()
     {
         var time = new ManualTimeProvider();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var pending = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var inner = new ScriptedTransport { Count = _ => pending.Task };
+        var inner = new ScriptedTransport
+        {
+            Count = _ =>
+            {
+                started.TrySetResult();
+                return pending.Task;
+            }
+        };
         var wrapper = new RetryingOpenAiResponsesTransport(inner, ImmediatePolicy, time);
         Task<int> first = wrapper.CountInputTokensAsync(Payload, CancellationToken.None);
-        time.Advance(TimeSpan.FromSeconds(5));
-        var failure = await Assert.ThrowsAsync<OpenAiTransportException>(() => first.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
-        Assert.Equal(EventErrorCategory.ProviderTimeout, failure.Category);
-        Assert.Equal(1, inner.CountCalls);
-        using var cancellation = new CancellationTokenSource();
-        Task<int> second = wrapper.CountInputTokensAsync(Payload, cancellation.Token);
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
-        Assert.Equal(1, inner.CountCalls);
-        pending.SetResult(7);
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken);
+            time.Advance(TimeSpan.FromSeconds(5));
+            var failure = await Assert.ThrowsAsync<OpenAiTransportException>(() => first.WaitAsync(TimeSpan.FromSeconds(2), TestContext.Current.CancellationToken));
+            Assert.Equal(EventErrorCategory.ProviderTimeout, failure.Category);
+            Assert.Equal(1, inner.CountCalls);
+            using var cancellation = new CancellationTokenSource();
+            Task<int> second = wrapper.CountInputTokensAsync(Payload, cancellation.Token);
+            cancellation.Cancel();
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => second);
+            Assert.Equal(1, inner.CountCalls);
+        }
+        finally
+        {
+            pending.TrySetResult(7);
+        }
     }
 
     [Fact]
@@ -351,18 +378,22 @@ public sealed class RetryingOpenAiResponsesTransportTests
         public IAsyncEnumerable<string> StreamAsync(OpenAiRequestPayload payload, CancellationToken ct) => Stream(this, ++StreamCalls, ct);
     }
 
-    private sealed class ManualTimeProvider : TimeProvider
+    private sealed class ManualTimeProvider(Action<TimeSpan>? timerCreated = null) : TimeProvider
     {
         private readonly List<ManualTimer> timers = [];
         private DateTimeOffset now = DateTimeOffset.UnixEpoch;
-        public override DateTimeOffset GetUtcNow() => now;
-        public override long GetTimestamp() => now.UtcTicks;
+        public override DateTimeOffset GetUtcNow()
+        {
+            lock (timers) return now;
+        }
+        public override long GetTimestamp() => GetUtcNow().UtcTicks;
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
             var timer = new ManualTimer(this, callback, state);
             lock (timers) timers.Add(timer);
             timer.Change(dueTime, period);
+            timerCreated?.Invoke(dueTime);
             return timer;
         }
         public void Advance(TimeSpan amount)

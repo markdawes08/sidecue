@@ -67,7 +67,8 @@ public sealed class RetryingOpenAiResponsesTransport : IOpenAiResponsesTransport
                 OpenAiTransportException? failure = null;
                 try
                 {
-                    pending = inner.CountInputTokensAsync(payload, linked.Token);
+                    // Obtain a task before invoking dependencies that can block synchronously.
+                    pending = Task.Run(() => inner.CountInputTokensAsync(payload, linked.Token), linked.Token);
                     int result = await pending.WaitAsync(linked.Token).ConfigureAwait(false);
                     ct.ThrowIfCancellationRequested();
                     if (timeout.IsCancellationRequested) throw new OperationCanceledException(linked.Token);
@@ -78,8 +79,9 @@ public sealed class RetryingOpenAiResponsesTransport : IOpenAiResponsesTransport
                     if (pending is not null && !pending.IsCompleted)
                     {
                         release = false;
-                        _ = ReleaseAfterCountAsync(pending, linked, timeout);
+                        _ = ReleaseAfterAsync(pending, linked, timeout);
                     }
+                    else _ = pending?.Exception;
                     ct.ThrowIfCancellationRequested();
                     failure = Map(error, timeout.IsCancellationRequested);
                 }
@@ -108,41 +110,52 @@ public sealed class RetryingOpenAiResponsesTransport : IOpenAiResponsesTransport
                 var timeout = new CancellationTokenSource(policy.AttemptTimeout, time);
                 var linked = CancellationTokenSource.CreateLinkedTokenSource(ct, timeout.Token);
                 IAsyncEnumerator<string>? enumerator = null;
-                Task<bool>? pending = null;
                 bool emitted = false;
                 bool cleanupFailed = false;
                 OpenAiTransportException? failure = null;
                 try
                 {
-                    try { enumerator = inner.StreamAsync(payload, linked.Token).GetAsyncEnumerator(linked.Token); }
-                    catch (Exception error) when (IsOperational(error)) { failure = Map(error, timeout.IsCancellationRequested); }
+                    Task<IAsyncEnumerator<string>> opening = Task.Run(() => OpenStream(payload, linked.Token), linked.Token);
+                    try { enumerator = await opening.WaitAsync(linked.Token).ConfigureAwait(false); }
+                    catch (Exception error) when (IsOperational(error))
+                    {
+                        if (!opening.IsCompleted)
+                        {
+                            release = false;
+                            _ = ReleaseAfterAsync(DisposeAfterOpeningAsync(opening), linked, timeout);
+                        }
+                        // Cancellation can win the wait even when opening has already produced an enumerator.
+                        else if (opening.IsCompletedSuccessfully) enumerator = await opening.ConfigureAwait(false);
+                        else _ = opening.Exception;
+                        ct.ThrowIfCancellationRequested();
+                        failure = Map(error, timeout.IsCancellationRequested);
+                    }
                     while (failure is null)
                     {
                         bool hasNext = false;
+                        string? frame = null;
+                        Task<(bool, string?)> pending =
+                            Task.Run(() => ReadFrameAsync(enumerator!, linked.Token), linked.Token);
                         try
                         {
-                            pending = enumerator!.MoveNextAsync().AsTask();
-                            hasNext = await pending.WaitAsync(linked.Token).ConfigureAwait(false);
+                            (hasNext, frame) = await pending.WaitAsync(linked.Token).ConfigureAwait(false);
                             ct.ThrowIfCancellationRequested();
                             if (timeout.IsCancellationRequested) throw new OperationCanceledException(linked.Token);
                         }
                         catch (Exception error) when (IsOperational(error))
                         {
-                            if (pending is not null && !pending.IsCompleted)
+                            if (!pending.IsCompleted)
                             {
                                 release = false;
-                                _ = ReleaseAfterStreamAsync(pending, enumerator!, linked, timeout);
+                                _ = ReleaseAfterAsync(DisposeAfterReadAsync(pending, enumerator!), linked, timeout);
                             }
+                            else _ = pending.Exception;
                             ct.ThrowIfCancellationRequested();
                             failure = Map(error, timeout.IsCancellationRequested);
                         }
                         if (failure is not null || !hasNext) break;
-                        string? current = null;
-                        try { current = enumerator!.Current; }
-                        catch (Exception error) when (IsOperational(error)) { failure = Map(error, timeout.IsCancellationRequested); }
-                        if (failure is not null) break;
                         emitted = true;
-                        yield return current!;
+                        yield return frame!;
                     }
                 }
                 finally
@@ -152,20 +165,26 @@ public sealed class RetryingOpenAiResponsesTransport : IOpenAiResponsesTransport
                         OpenAiTransportException? disposalFailure = null;
                         if (enumerator is not null)
                         {
-                            Task? disposal = null;
+                            Task disposal = DisposeOnWorkerAsync(enumerator);
                             try
                             {
-                                disposal = enumerator.DisposeAsync().AsTask();
                                 await disposal.WaitAsync(linked.Token).ConfigureAwait(false);
+                                if (timeout.IsCancellationRequested)
+                                {
+                                    cleanupFailed = true;
+                                    if (failure is null)
+                                        disposalFailure = new OpenAiTransportException(EventErrorCategory.ProviderTimeout);
+                                }
                             }
                             catch (Exception error) when (IsOperational(error))
                             {
                                 cleanupFailed = true;
-                                if (disposal is not null && !disposal.IsCompleted)
+                                if (!disposal.IsCompleted)
                                 {
                                     release = false;
-                                    _ = ReleaseAfterDisposalAsync(disposal, linked, timeout);
+                                    _ = ReleaseAfterAsync(disposal, linked, timeout);
                                 }
+                                else _ = disposal.Exception;
                                 if (!ct.IsCancellationRequested && failure is null)
                                     disposalFailure = Map(error, timeout.IsCancellationRequested);
                             }
@@ -211,27 +230,38 @@ public sealed class RetryingOpenAiResponsesTransport : IOpenAiResponsesTransport
         await Task.Delay(duration, time, ct).ConfigureAwait(false);
     }
 
-    private async Task ReleaseAfterCountAsync(Task pending, CancellationTokenSource linked, CancellationTokenSource timeout)
+    private IAsyncEnumerator<string> OpenStream(OpenAiRequestPayload payload, CancellationToken ct)
+    {
+        var stream = inner.StreamAsync(payload, ct);
+        ct.ThrowIfCancellationRequested();
+        return stream.GetAsyncEnumerator(ct);
+    }
+
+    private static async Task<(bool, string?)> ReadFrameAsync(IAsyncEnumerator<string> enumerator, CancellationToken ct)
+    {
+        if (!await enumerator.MoveNextAsync().ConfigureAwait(false)) return (false, null);
+        ct.ThrowIfCancellationRequested();
+        return (true, enumerator.Current);
+    }
+
+    private static Task DisposeOnWorkerAsync(IAsyncEnumerator<string> enumerator) =>
+        Task.Run(() => enumerator.DisposeAsync().AsTask(), CancellationToken.None);
+
+    private static async Task DisposeAfterOpeningAsync(Task<IAsyncEnumerator<string>> opening)
+    {
+        // Opening may return an enumerator after the caller has stopped waiting.
+        var enumerator = await opening.ConfigureAwait(false);
+        await DisposeOnWorkerAsync(enumerator).ConfigureAwait(false);
+    }
+
+    private static async Task DisposeAfterReadAsync(Task pending, IAsyncEnumerator<string> enumerator)
     {
         try { await pending.ConfigureAwait(false); }
         catch (Exception error) when (IsOperational(error)) { }
-        finally { linked.Dispose(); timeout.Dispose(); admission.Release(); }
+        await DisposeOnWorkerAsync(enumerator).ConfigureAwait(false);
     }
 
-    private async Task ReleaseAfterStreamAsync(Task pending, IAsyncEnumerator<string> enumerator,
-        CancellationTokenSource linked, CancellationTokenSource timeout)
-    {
-        try
-        {
-            try { await pending.ConfigureAwait(false); }
-            catch (Exception error) when (IsOperational(error)) { }
-            try { await enumerator.DisposeAsync().ConfigureAwait(false); }
-            catch (Exception error) when (IsOperational(error)) { }
-        }
-        finally { linked.Dispose(); timeout.Dispose(); admission.Release(); }
-    }
-
-    private async Task ReleaseAfterDisposalAsync(Task pending, CancellationTokenSource linked, CancellationTokenSource timeout)
+    private async Task ReleaseAfterAsync(Task pending, CancellationTokenSource linked, CancellationTokenSource timeout)
     {
         try { await pending.ConfigureAwait(false); }
         catch (Exception error) when (IsOperational(error)) { }

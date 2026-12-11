@@ -106,6 +106,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
 
     private async Task<HttpRequestMessage> CreateRequestAsync(Uri endpoint, ReadOnlyMemory<byte> body, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         string? value;
         try { value = await credential(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -113,6 +114,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         {
             throw new OpenAiTransportException(EventErrorCategory.ProviderAuthentication);
         }
+        ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(value)) throw new OpenAiTransportException(EventErrorCategory.ProviderAuthentication);
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint);
         try
@@ -131,6 +133,7 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
 
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
     {
+        ct.ThrowIfCancellationRequested();
         try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { throw new OpenAiTransportException(EventErrorCategory.ProviderTimeout); }

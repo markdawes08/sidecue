@@ -6086,7 +6086,7 @@
       "id": "SC-015I",
       "phase": 2,
       "title": "Bound provider waits when a dependency blocks before returning a task",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-015",
       "depends_on": [
@@ -6129,7 +6129,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-06-midpoint-review.md"
+        "docs/evidence/planning/2026-12-06-midpoint-review.md",
+        "docs/evidence/SC-015I/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null

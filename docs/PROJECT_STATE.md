@@ -4,9 +4,9 @@ Updated December 11, 2026. The [backlog](../tasks/backlog.json) owns current tas
 
 ## Next block on this PC
 
-**SC-015I · Bound provider waits when a dependency blocks before returning a task.** Exercise credential lookup and stream operations with synthetic latches and an in-process handler. See the [task card](tasks/SC-015.md#sc-015i) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
+**SC-016E · Keep generation cancellation callbacks outside lifecycle command serialization.** Verify replacement, End and recovery can progress while a synthetic callback is held. See the [task card](tasks/SC-016E.md) and run `powershell -NoProfile -File tools/show-task.ps1` for current selection.
 
-SC-011E gives capture effects a bounded presentation feed and lets displays resume from their applied cursor. The synthetic two-source run verified continued writes during a stalled subscriber, ordered replay after detachment and a failed page read, and retained recovery state. The locked Release build, 55 pipeline tests and 2 legacy dashboard tests passed. [Evidence](evidence/SC-011E/2026-12-11.md)
+SC-015I bounds the caller's wait when OpenAI credential resolution, stream entry, frame reads or disposal block synchronously. The transport keeps admission through settlement and checks for cancellation before HTTP submission. The Release build and 106 generation tests passed across two local runs. [Evidence](evidence/SC-015I/2026-12-11.md)
 
 ## Architecture handoff
 
