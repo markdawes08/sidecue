@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Sidecue.Application.Actions;
+using Sidecue.Application.Assistance;
 using Sidecue.Application.Context;
 using Sidecue.Core.Contracts;
 
@@ -47,14 +48,16 @@ public sealed class OpenAiImageInput : IDisposable
 /// <summary>The input-count and streaming requests created from the same frozen content.</summary>
 public sealed class OpenAiRequestPayload
 {
-    internal OpenAiRequestPayload(byte[] countBody, byte[] streamBody)
+    internal OpenAiRequestPayload(byte[] countBody, byte[] streamBody, ProviderTransmissionAuthorization? authorization = null)
     {
         CountBody = countBody;
         StreamBody = streamBody;
+        Authorization = authorization;
     }
 
     public ReadOnlyMemory<byte> CountBody { get; }
     public ReadOnlyMemory<byte> StreamBody { get; }
+    internal ProviderTransmissionAuthorization? Authorization { get; }
     public override string ToString() => nameof(OpenAiRequestPayload);
 }
 
@@ -63,8 +66,10 @@ internal static class OpenAiRequestFormatter
     private static readonly JsonSerializerOptions RequestOptions = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull };
 
     public static OpenAiRequestPayload Create(ContextSnapshot snapshot, AssistanceProfileVersion profile,
-        OpenAiImageInput? image)
+        OpenAiImageInput? image, ProviderTransmissionAuthorization? authorization = null)
     {
+        if (authorization is not null && (image is not null || !authorization.Permits(snapshot, profile)))
+            throw new OpenAiTransportException(EventErrorCategory.PermissionDenied);
         if (!ActionInstructionCatalog.TryGet(snapshot.Request.Action, snapshot.Request.ActionTemplateVersion,
             out string? actionInstruction) || actionInstruction is null)
             throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
@@ -151,7 +156,7 @@ internal static class OpenAiRequestFormatter
             stream = true,
             store = false
         }, RequestOptions);
-        return new OpenAiRequestPayload(countBody, streamBody);
+        return new OpenAiRequestPayload(countBody, streamBody, authorization);
     }
 
     // Deliberately narrow strict-schema subset. Additional keywords need validation and

@@ -9,7 +9,7 @@ public sealed class ContextTokenCountException : Exception
     public ContextTokenCountException(EventErrorCategory category)
         : base("The context token count failed.")
     {
-        Category = category is EventErrorCategory.ProviderAuthentication or EventErrorCategory.ProviderRateLimit or
+        Category = category is EventErrorCategory.PermissionDenied or EventErrorCategory.ProviderAuthentication or EventErrorCategory.ProviderRateLimit or
             EventErrorCategory.ProviderUnavailable or EventErrorCategory.ProviderTimeout or EventErrorCategory.ProtocolConflict or
             EventErrorCategory.UnsupportedCapability or EventErrorCategory.ContextLimitExceeded
             ? category : EventErrorCategory.Unknown;

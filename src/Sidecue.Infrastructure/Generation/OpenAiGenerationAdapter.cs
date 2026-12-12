@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using Sidecue.Application.Abstractions;
+using Sidecue.Application.Assistance;
 using Sidecue.Application.Context;
 using Sidecue.Core.Contracts;
 
@@ -30,12 +31,15 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
     private readonly AssistanceProfileVersion profile;
     private readonly OpenAiModelCapability capability;
     private readonly IOpenAiResponsesTransport transport;
+    private readonly ProviderTransmissionAuthorization? authorization;
 
-    internal OpenAiGenerationAdapter(AssistanceProfileVersion profile, OpenAiModelCapability capability, IOpenAiResponsesTransport transport)
+    internal OpenAiGenerationAdapter(AssistanceProfileVersion profile, OpenAiModelCapability capability,
+        IOpenAiResponsesTransport transport, ProviderTransmissionAuthorization? authorization = null)
     {
         this.profile = profile ?? throw new ArgumentNullException(nameof(profile));
         this.capability = capability ?? throw new ArgumentNullException(nameof(capability));
         this.transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        this.authorization = authorization;
     }
 
     public IAsyncEnumerable<AnswerEvent> GenerateAsync(ContextSnapshot snapshot, CancellationToken cancellationToken) =>
@@ -73,7 +77,7 @@ public sealed class OpenAiGenerationAdapter : IAssistanceProvider
         try
         {
             ValidateSnapshot(snapshot, profile, capability);
-            payload = await Task.Run(() => OpenAiRequestFormatter.Create(snapshot, profile, image), ct).ConfigureAwait(false);
+            payload = await Task.Run(() => OpenAiRequestFormatter.Create(snapshot, profile, image, authorization), ct).ConfigureAwait(false);
         }
         catch (Exception error) when (IsOperational(error)) { failure = error; }
         if (ct.IsCancellationRequested)

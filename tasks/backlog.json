@@ -6140,7 +6140,7 @@
       "id": "SC-015J",
       "phase": 2,
       "title": "Authorize and bound every OpenAI transmission for one request",
-      "status": "planned",
+      "status": "done",
       "task_type": "implementation",
       "parent_id": "SC-015",
       "depends_on": [
@@ -6188,7 +6188,8 @@
         ]
       },
       "evidence": [
-        "docs/evidence/planning/2026-12-08-architecture.md"
+        "docs/evidence/planning/2026-12-08-architecture.md",
+        "docs/evidence/SC-015J/2026-12-11.md"
       ],
       "blockers": [],
       "owner": null
@@ -6513,7 +6514,7 @@
         "Integrate the lifecycle-bound projection with the actual serialized UI mutation and reject snapshots made stale after they were returned.",
         "Use the lifecycle-owned SC-016D pump in product composition, fence provider-send admission against lifecycle clear/end, and verify cancellation and malformed-event arbitration at the integrated publication boundary.",
         "Avoid copying the accumulated answer for each internal fence or state check under the lifecycle lock. Check a many-delta synthetic stream and interleaved Clear while preserving immutable published snapshots.",
-        "Issue and revoke SC-015J authority for permitted evidence, destination and shared limits across every count, retry and generation send. Enforce the total cost allowance for billable attempts using pinned model limits and output reservations, including ambiguous retries. Reject stale requests and surface typed provider, capacity and budget outcomes to the caller.",
+        "Issue SC-015J authority from the full permitted local snapshot before remote fitting. Scope the existing configured provider through ForRequest to share the count, retry and generation budget, and revoke synchronously at lifecycle invalidation. Enforce the total cost allowance for billable attempts using pinned model limits and output reservations, including ambiguous retries. Reject stale requests and surface typed provider, capacity and budget outcomes to the caller.",
         "Resolve the pinned profile per request through the session pump with shared admission through cleanup. An exact final count can be reused only against the same frozen request, configuration and full count-relevant payload. Otherwise use the existing exact count."
       ],
       "blockers": [],

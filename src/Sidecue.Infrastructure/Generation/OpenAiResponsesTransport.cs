@@ -2,6 +2,7 @@ using System.Net.Http.Headers;
 using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
+using Sidecue.Application.Assistance;
 using Sidecue.Core.Contracts;
 
 namespace Sidecue.Infrastructure.Generation;
@@ -30,7 +31,7 @@ public sealed class OpenAiTransportException : Exception
     public TimeSpan? RetryAfter { get; }
 }
 
-/// <summary>HTTPS Responses transport with a privately resolved configured credential.</summary>
+/// <summary>HTTPS Responses transport bound to a configured destination and privately resolved credential.</summary>
 public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, IDisposable
 {
     private const int MaximumEventChars = 1_048_576;
@@ -38,23 +39,52 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
     private static readonly Uri CountEndpoint = new("https://api.openai.com/v1/responses/input_tokens");
     private readonly HttpClient client;
     private readonly Func<CancellationToken, ValueTask<string?>> credential;
+    private readonly ProviderConfigurationReference? destination;
 
-    public OpenAiHttpResponsesTransport(Func<CancellationToken, ValueTask<string?>> credential)
-        : this(credential, new HttpClientHandler { AllowAutoRedirect = false })
+    internal ProviderConfigurationReference? Destination => destination;
+
+    public OpenAiHttpResponsesTransport(ProviderConfigurationReference destination,
+        Func<CancellationToken, ValueTask<string?>> credential)
+        : this(credential ?? throw new ArgumentNullException(nameof(credential)), RequireOpenAi(destination),
+            new HttpClientHandler { AllowAutoRedirect = false })
     {
     }
 
+    internal OpenAiHttpResponsesTransport(ProviderConfigurationReference destination,
+        Func<CancellationToken, ValueTask<string?>> credential, HttpMessageHandler handler)
+        : this(credential, RequireOpenAi(destination), handler)
+    {
+    }
+
+    // Legacy HTTP protocol fixtures use an in-process handler and carry no send authority.
     internal OpenAiHttpResponsesTransport(Func<CancellationToken, ValueTask<string?>> credential, HttpMessageHandler handler)
+        : this(credential, null, handler)
+    {
+    }
+
+    private OpenAiHttpResponsesTransport(Func<CancellationToken, ValueTask<string?>> credential,
+        ProviderConfigurationReference? destination, HttpMessageHandler handler)
     {
         this.credential = credential ?? throw new ArgumentNullException(nameof(credential));
+        this.destination = destination;
         client = new HttpClient(handler ?? throw new ArgumentNullException(nameof(handler)));
+    }
+
+    private static ProviderConfigurationReference RequireOpenAi(ProviderConfigurationReference destination)
+    {
+        ArgumentNullException.ThrowIfNull(destination);
+        if (!string.Equals(destination.ProviderId, "openai", StringComparison.Ordinal))
+            throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
+        return destination;
     }
 
     public async Task<int> CountInputTokensAsync(OpenAiRequestPayload payload, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        using HttpRequestMessage request = await CreateRequestAsync(CountEndpoint, payload.CountBody, ct).ConfigureAwait(false);
-        using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
+        using HttpRequestMessage request = await CreateRequestAsync(CountEndpoint, payload.CountBody, payload.Authorization, ct)
+            .ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, payload.Authorization, payload.CountBody.Length, ct)
+            .ConfigureAwait(false);
         await ThrowIfUnsuccessfulAsync(response, ct).ConfigureAwait(false);
         await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -75,8 +105,10 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         [EnumeratorCancellation] CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(payload);
-        using HttpRequestMessage request = await CreateRequestAsync(ResponsesEndpoint, payload.StreamBody, ct).ConfigureAwait(false);
-        using HttpResponseMessage response = await SendAsync(request, ct).ConfigureAwait(false);
+        using HttpRequestMessage request = await CreateRequestAsync(ResponsesEndpoint, payload.StreamBody, payload.Authorization, ct)
+            .ConfigureAwait(false);
+        using HttpResponseMessage response = await SendAsync(request, payload.Authorization, payload.StreamBody.Length, ct)
+            .ConfigureAwait(false);
         await ThrowIfUnsuccessfulAsync(response, ct).ConfigureAwait(false);
         await using Stream stream = await ReadStreamAsync(response, ct).ConfigureAwait(false);
         using var reader = new StreamReader(stream, Encoding.UTF8);
@@ -104,9 +136,12 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         if (data.Length > 0 && data.ToString() != "[DONE]") yield return data.ToString();
     }
 
-    private async Task<HttpRequestMessage> CreateRequestAsync(Uri endpoint, ReadOnlyMemory<byte> body, CancellationToken ct)
+    private async Task<HttpRequestMessage> CreateRequestAsync(Uri endpoint, ReadOnlyMemory<byte> body,
+        ProviderTransmissionAuthorization? authorization, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (authorization?.Provider != destination || authorization?.IsRevoked == true)
+            throw new OpenAiTransportException(EventErrorCategory.PermissionDenied);
         string? value;
         try { value = await credential(ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -131,9 +166,18 @@ public sealed class OpenAiHttpResponsesTransport : IOpenAiResponsesTransport, ID
         }
     }
 
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request,
+        ProviderTransmissionAuthorization? authorization, int encodedBytes, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
+        if (destination is { } target)
+        {
+            if (authorization is null) throw new OpenAiTransportException(EventErrorCategory.PermissionDenied);
+            // Admission linearizes the local HTTP handoff against revocation and charges the
+            // attempt before invoking a handler. Even uncertain submissions keep the charge.
+            if (authorization.Admit(target, encodedBytes, ct) is { } denial)
+                throw new OpenAiTransportException(denial);
+        }
         try { return await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct).ConfigureAwait(false); }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (OperationCanceledException) { throw new OpenAiTransportException(EventErrorCategory.ProviderTimeout); }

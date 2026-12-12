@@ -1,3 +1,4 @@
+using Sidecue.Application.Assistance;
 using Sidecue.Application.Context;
 using Sidecue.Core.Contracts;
 
@@ -7,12 +8,12 @@ public sealed partial class OpenAiConfiguredProvider
 {
     /// <summary>Counts transcript-only candidates using the configured provider's bounded transport.</summary>
     /// <remarks>
-    /// This is an internal integration seam, not permission to transmit context. A real caller must
-    /// enforce trusted profile provenance and request admission at the send boundary. The underlying
-    /// transport is shared with the configured generation adapter and remains caller-owned.
+    /// The configured generation adapter shares the transport and request authorization. Runtime
+    /// composition resolves trusted profile and evidence provenance before creating the request.
     /// </remarks>
     private sealed class OpenAiTranscriptContextCounter(
-        AssistanceProfileVersion pinnedProfile, OpenAiModelCapability capability, RetryingOpenAiResponsesTransport transport)
+        AssistanceProfileVersion pinnedProfile, OpenAiModelCapability capability, RetryingOpenAiResponsesTransport transport,
+        ProviderTransmissionAuthorization? authorization)
         : IAsyncTranscriptContextTokenCounter
     {
         public async Task<int> CountInputTokensAsync(ContextSnapshot snapshot, AssistanceProfileVersion profile,
@@ -31,7 +32,7 @@ public sealed partial class OpenAiConfiguredProvider
                     if (profile != pinnedProfile)
                         throw new OpenAiTransportException(EventErrorCategory.UnsupportedCapability);
                     OpenAiGenerationAdapter.ValidateSnapshot(snapshot, pinnedProfile, capability);
-                    return OpenAiRequestFormatter.Create(snapshot, pinnedProfile, image: null);
+                    return OpenAiRequestFormatter.Create(snapshot, pinnedProfile, image: null, authorization);
                 }, cancellationToken).ConfigureAwait(false);
                 cancellationToken.ThrowIfCancellationRequested();
                 int count = await transport.CountInputTokensAsync(payload, cancellationToken).ConfigureAwait(false);
